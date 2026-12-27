@@ -19,7 +19,7 @@ New joiners and interns setting up an unfamiliar Python project.
 
 Given a Python repository that does not run, DevFlow AI returns either:
 
-- - **Fixed:** a working environment, proven in a fresh container, with all
+- **Fixed:** a working environment, proven in a fresh container, with all
   changes checked for fake packages and skipped tests.
 - **Blocked:** what is missing and who can provide it.
 
