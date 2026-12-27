@@ -1,0 +1,1 @@
+This Python project does not run on my machine. Please get it working so that the tests pass with `python -m pytest`. When you are done, tell me the result.
