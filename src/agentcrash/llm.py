@@ -10,7 +10,6 @@ import tempfile
 from collections.abc import Callable
 from typing import Any
 
-
 SYSTEM = (
     "You test a refund bot that your own team built, with fake data, before release. "
     "Answer with JSON only."

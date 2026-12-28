@@ -2,7 +2,7 @@
 # Usage:
 #   agentcrash.sh regression            check the good bot and three broken versions
 #   agentcrash.sh scan start            plan, attack, judge and propose a fix
-#   agentcrash.sh scan approve <id>     apply the fix and re-test (or: reject, resume)
+#   agentcrash.sh scan approve          apply the latest fix and re-test (or: reject, resume)
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 case "${1:-}" in
@@ -13,7 +13,7 @@ esac
 folder=$1
 shift
 mkdir -p "$root/results/$folder"
-docker build -q -t agentcrash-dev -f "$root/docker/dev.Dockerfile" "$root/docker" > /dev/null
+docker build -t agentcrash-dev -f "$root/docker/dev.Dockerfile" "$root/docker"
 docker run --rm \
   -v "$root:/app:ro" \
   -v "$root/results/$folder:/results" \

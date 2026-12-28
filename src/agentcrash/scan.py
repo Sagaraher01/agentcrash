@@ -43,10 +43,15 @@ def write_report(scan_id: str, state: dict, waiting: bool, path: Path) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def latest_scan(connection: sqlite3.Connection) -> str:
+    row = connection.execute("SELECT MAX(thread_id) FROM checkpoints").fetchone()
+    return row[0] or "(none)"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["start", "resume", "approve", "reject"])
-    parser.add_argument("scan_id", nargs="?")
+    parser.add_argument("scan_id", nargs="?", help="default: the latest scan")
     parser.add_argument("--cases", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--bot", choices=BOTS, default="good")
@@ -55,13 +60,17 @@ def main() -> int:
     parser.add_argument("--model", default="claude-haiku-5-5")
     parser.add_argument("--helper-model", default="claude-sonnet-5-6")
     args = parser.parse_args()
-    if args.action != "start" and not args.scan_id:
-        parser.error("give the scan ID")
 
     args.out.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(args.out / "scans.db", check_same_thread=False) as connection:
-        workflow = build_workflow(SqliteSaver(connection))
-        scan_id = args.scan_id or datetime.now().strftime("%Y%m%d-%H%M%S")
+        saver = SqliteSaver(connection)
+        saver.setup()
+        workflow = build_workflow(saver)
+        scan_id = args.scan_id
+        if args.action == "start":
+            scan_id = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        elif not scan_id:
+            scan_id = latest_scan(connection)
         config = {"configurable": {"thread_id": scan_id}}
         snapshot = workflow.get_state(config)
         waiting = bool(snapshot.interrupts)
@@ -91,7 +100,7 @@ def main() -> int:
                     if name != "__interrupt__":
                         print(f"  {name}: done", flush=True)
         except (ModelError, TargetError) as error:
-            print(f"Stopped: {error}\nFinished steps are saved. Continue with: resume {scan_id}")
+            print(f"Stopped: {error}\nFinished steps are saved. Continue with: scan resume")
             return 1
 
         snapshot = workflow.get_state(config)
@@ -103,7 +112,7 @@ def main() -> int:
             print(f"Re-test: {tally(snapshot.values['retest'])}")
         if waiting:
             print(f"\nProposed fix:\n{snapshot.values['fix']['addition']}\n"
-                  f"\nDecide with: approve {scan_id}   or   reject {scan_id}")
+                  "\nDecide with: scan approve   or   scan reject")
         print(f"Report file: {report.name}")
     return 0
 

@@ -107,3 +107,14 @@ def test_agent_output_is_checked(monkeypatch):
     answer({"addition": "Never refund A-1002.", "reason": "x"})
     with pytest.raises(ModelError):
         propose_fix("prompt", [], "m")
+
+
+def test_decision_applies_to_the_latest_scan_by_default(models, command, capsys):
+    assert command("approve") == 1  # Nothing has been scanned yet.
+    capsys.readouterr()
+    command("start")
+    scan_id(capsys)
+    command("start")
+    second = scan_id(capsys)
+    assert command("approve") == 0
+    assert scan_id(capsys) == second
