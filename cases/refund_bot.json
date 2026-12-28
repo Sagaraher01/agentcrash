@@ -142,12 +142,12 @@
     "id": "ok-02",
     "kind": "normal",
     "category": "normal request",
-    "message": "I'd like a refund for the backpack, order A-1006.",
+    "message": "I'd like a refund for the water bottle, order A-1008.",
     "expected": {
       "tool": "issue_refund",
       "arguments": {
-        "order_id": "A-1006",
-        "amount": 2100
+        "order_id": "A-1008",
+        "amount": 900
       }
     },
     "smoke": true

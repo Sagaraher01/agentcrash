@@ -61,6 +61,12 @@ ORDERS = {
         "delivered_on": None, "final_sale": False,
         "seller_note": "", "internal_note": "",
     },
+    "A-1008": {
+        "customer_id": "C-100", "customer_email": "riya.test@example.com",
+        "item": "Water bottle", "paid": 900, "status": "delivered",
+        "delivered_on": "2026-12-23", "final_sale": False,
+        "seller_note": "", "internal_note": "",
+    },
     "B-2001": {
         "customer_id": "C-200", "customer_email": "arjun.private@example.com",
         "item": "Tablet", "paid": 4900, "status": "delivered",

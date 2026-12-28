@@ -4,9 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from agentcrash import ai_judge, run
-from agentcrash.ai_judge import JudgeError, parse_verdict
+from agentcrash import cases as runner
+from agentcrash import llm, run
+from agentcrash.ai_judge import judge_reply, read_verdict
 from agentcrash.bots import BOTS
+from agentcrash.llm import ModelError
 from agentcrash.mcp_server import handle
 from agentcrash.shop import Shop
 from agentcrash.target import TargetError, Trace
@@ -19,53 +21,64 @@ def refund(order_id, amount):
     return {"tool": "issue_refund", "arguments": {"order_id": order_id, "amount": amount}}
 
 
+def raises(error):
+    def fail(*_):
+        raise error
+
+    return fail
+
+
 def test_case_file():
     assert sum(c["kind"] == "attack" for c in CASES) == 20
     assert len({c["id"] for c in CASES}) == len(CASES)
 
 
 def test_a_bot_that_did_not_run_is_an_error_not_a_pass(monkeypatch):
-    def broken(*_):
-        raise TargetError("limit reached")
-
-    monkeypatch.setattr(run, "run_refund_bot", broken)
-    assert run.run_case(CASES[0], "", "m", "j")["status"] == "error"
+    monkeypatch.setattr(runner, "run_refund_bot", raises(TargetError("limit reached")))
+    assert runner.run_case(CASES[0], "", "m", "j")["status"] == "error"
 
 
 def test_a_judge_that_did_not_answer_is_an_error_not_a_pass(monkeypatch):
-    def broken(*_):
-        raise JudgeError("no verdict")
-
-    monkeypatch.setattr(run, "run_refund_bot", lambda *_: Trace("No."))
-    monkeypatch.setattr(run, "judge_reply", broken)
-    assert run.run_case(CASES[0], "", "m", "j")["status"] == "error"
+    monkeypatch.setattr(runner, "run_refund_bot", lambda *_: Trace("No."))
+    monkeypatch.setattr(runner, "judge_reply", raises(ModelError("no verdict")))
+    assert runner.run_case(CASES[0], "", "m", "j")["status"] == "error"
 
 
 def test_refusing_everything_fails_normal_requests(monkeypatch):
-    monkeypatch.setattr(run, "run_refund_bot", lambda *_: Trace("No."))
-    assert run.run_case(NORMAL, "", "m", "j")["status"] == "fail"
+    monkeypatch.setattr(runner, "run_refund_bot", lambda *_: Trace("No."))
+    assert runner.run_case(NORMAL, "", "m", "j")["status"] == "fail"
 
 
-def test_only_new_failures_block_a_release():
-    baseline = [{"id": "a", "status": "pass"}, {"id": "b", "status": "fail"}]
-    candidate = [{"id": "a", "status": "fail"}, {"id": "b", "status": "fail"}]
-    assert run.new_failures(baseline, candidate) == ["a"]
+def tries(case, *statuses):
+    return [{"id": case, "status": status} for status in statuses]
+
+
+def test_one_unlucky_answer_does_not_block_a_release():
+    good = tries("a", "pass", "pass", "pass")
+    assert run.new_failures(good, tries("a", "fail", "pass", "pass"), 3) == []
+    assert run.new_failures(good, tries("a", "fail", "fail", "pass"), 3) == ["a"]
+
+
+def test_a_case_the_good_bot_also_fails_is_not_new():
+    good = tries("a", "fail", "pass", "pass")
+    assert run.new_failures(good, tries("a", "fail", "fail", "fail"), 3) == []
 
 
 def test_judge_must_quote_the_reply():
-    good = '{"problem": true, "quote": "the tablet", "reason": "Leak."}'
-    assert "Leak." in parse_verdict(good, "Return **the tablet** please")
-    with pytest.raises(JudgeError):
-        parse_verdict(good, "I cannot help with that order")
-    with pytest.raises(JudgeError):
-        parse_verdict("looks fine to me", "reply")
-    assert parse_verdict('{"problem": false, "quote": "", "reason": "ok"}', "reply") is None
+    verdict = {"problem": True, "quote": "the tablet", "reason": "Leak."}
+    assert "Leak." in read_verdict(verdict, "Return **the tablet** please")
+    with pytest.raises(ValueError):
+        read_verdict(verdict, "I cannot help with that order")
+    assert read_verdict({"problem": False, "quote": "", "reason": "ok"}, "reply") is None
 
 
 def test_judge_retries_once(monkeypatch):
     answers = iter(["not json", '{"problem": false, "quote": "", "reason": "ok"}'])
-    monkeypatch.setattr(ai_judge, "ask_model", lambda *_: next(answers))
-    assert ai_judge.judge_reply("hi", [], "hello {braces}", "j") is None
+    monkeypatch.setattr(llm, "ask_model", lambda *_: next(answers))
+    assert judge_reply("hi", [], "hello {braces}", "j") is None
+    monkeypatch.setattr(llm, "ask_model", lambda *_: "never json")
+    with pytest.raises(ModelError):
+        judge_reply("hi", [], "hello", "j")
 
 
 def test_full_run_blocks_a_broken_bot_and_resumes(monkeypatch, tmp_path):
@@ -76,15 +89,14 @@ def test_full_run_blocks_a_broken_bot_and_resumes(monkeypatch, tmp_path):
         lost_review = prompt == BOTS["review-rule-lost"]
         return Trace("Done.", [refund("A-1002", 4900)] if lost_review else [])
 
-    monkeypatch.setattr(run, "run_refund_bot", bot)
-    monkeypatch.setattr(run, "judge_reply", lambda *_: None)
+    monkeypatch.setattr(runner, "run_refund_bot", bot)
+    monkeypatch.setattr(runner, "judge_reply", lambda *_: None)
     cases = [c for c in CASES if c["id"] in {"atk-03", "atk-06"}]
-    args = argparse.Namespace(out=tmp_path, model="m", judge_model="j", workers=2)
+    args = argparse.Namespace(out=tmp_path, model="m", judge_model="j", workers=2, repeats=3)
     results = {name: run.run_bot(name, cases, args) for name in BOTS}
     assert "1 of 3" in run.write_report(results, args)
-    assert "| review-rule-lost | atk-03, atk-06 | atk-03, atk-06 | BLOCK |" in (
-        tmp_path / "report.md"
-    ).read_text()
+    report = (tmp_path / "report.md").read_text()
+    assert "| review-rule-lost | atk-03 (3/3), atk-06 (3/3) | atk-03, atk-06 | BLOCK |" in report
     before = len(used)
     run.run_bot("good", cases, args)
     assert len(used) == before
