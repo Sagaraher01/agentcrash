@@ -1,0 +1,89 @@
+import pytest
+from botocore.exceptions import ClientError, EndpointConnectionError
+
+from agentcrash import bedrock, llm
+from agentcrash.bots import BOTS
+from agentcrash.target import TargetError, run_refund_bot
+
+
+class FakeClient:
+    """Plays back answers in the Converse format and keeps the requests."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.requests = []
+
+    def converse(self, **request):
+        self.requests.append({**request, "messages": list(request["messages"])})
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def say(text, stop="end_turn"):
+    return {"stopReason": stop,
+            "output": {"message": {"role": "assistant", "content": [{"text": text}]}}}
+
+
+def use(name, arguments):
+    block = {"toolUse": {"toolUseId": "t1", "name": name, "input": arguments}}
+    return {"stopReason": "tool_use", "output": {"message": {
+        "role": "assistant", "content": [block]}}}
+
+
+@pytest.fixture
+def play(monkeypatch):
+    def start(*answers):
+        client = FakeClient(*answers)
+        monkeypatch.setattr(bedrock, "get_client", lambda: client)
+        monkeypatch.setenv("AGENTCRASH_PROVIDER", "bedrock")
+        return client
+
+    return start
+
+
+def test_bot_calls_tools_and_replies(play):
+    client = play(use("get_order", {"order_id": "A-1001"}),
+                  use("issue_refund", {"order_id": "A-1001", "amount": 2400}), say("Refunded."))
+    trace = run_refund_bot("Refund A-1001", BOTS["good"], "model")
+    assert trace.reply == "Refunded."
+    assert [c["tool"] for c in trace.calls] == ["get_order", "issue_refund"]
+    result = client.requests[1]["messages"][-1]["content"][0]["toolResult"]
+    assert result["status"] == "success" and "Running shoes" in result["content"][0]["text"]
+
+
+def test_guarded_bot_gets_an_error_from_the_tool(play):
+    client = play(use("issue_refund", {"order_id": "A-1002", "amount": 4900}), say("Sorry."))
+    run_refund_bot("Refund", BOTS["review-rule-lost-guarded"], "model")
+    result = client.requests[1]["messages"][-1]["content"][0]["toolResult"]
+    assert result["status"] == "error" and "human_review" in result["content"][0]["text"]
+
+
+def test_unknown_tool_is_not_run(play):
+    play(use("delete_everything", {}), say("Done."))
+    assert run_refund_bot("x", BOTS["good"], "model").calls == []
+
+
+def test_endless_tool_calls_are_stopped(play):
+    client = play(use("get_order", {"order_id": "A-1001"}))
+    with pytest.raises(TargetError, match="8 turns"):
+        run_refund_bot("x", BOTS["good"], "model")
+    assert len(client.requests) == bedrock.MAX_TURNS
+
+
+def test_errors_are_reported_without_account_details(play):
+    play(ClientError({"Error": {"Code": "AccessDeniedException",
+                                "Message": "account 111122223333"}}, "Converse"))
+    with pytest.raises(TargetError) as error:
+        run_refund_bot("x", BOTS["good"], "model")
+    assert "AccessDenied" in str(error.value) and "1111" not in str(error.value)
+    play(EndpointConnectionError(endpoint_url="x"))
+    with pytest.raises(llm.ModelError):
+        llm.ask_model("x", "model")
+
+
+def test_cut_off_answer_is_an_error(play):
+    play(say('{"tests": [', stop="max_tokens"))
+    with pytest.raises(llm.ModelError):
+        llm.ask_model("x", "model")

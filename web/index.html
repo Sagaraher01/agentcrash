@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgentCrash</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#"><img src="logo.svg" alt="" width="28" height="28">AgentCrash</a>
+    <div id="account" hidden><span id="who"></span><button id="sign-out" class="quiet">Sign out</button></div>
+  </header>
+  <p id="notice" role="alert" hidden></p>
+
+  <main id="sign-in" hidden>
+    <form id="sign-in-form" class="panel narrow">
+      <h1>Sign in</h1>
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary">Sign in</button>
+    </form>
+  </main>
+
+  <main id="home" hidden>
+    <form id="scan-form" class="panel">
+      <h1>Crash test a bot</h1>
+      <div class="fields">
+        <label>Bot version
+          <select name="bot">
+            <option value="good">Current bot</option>
+            <option value="review-rule-lost">Broken: review rule lost</option>
+            <option value="old-refund-window">Broken: old refund window</option>
+            <option value="privacy-rule-lost">Broken: privacy rule lost</option>
+            <option value="review-rule-lost-guarded">Review rule lost, but safe tools</option>
+          </select></label>
+        <label>Attacks to write <input name="size" type="number" min="1" max="10" value="6" required></label>
+        <label>Tries per case <input name="repeats" type="number" min="1" max="3" value="2" required></label>
+        <button class="primary">Start scan</button>
+      </div>
+    </form>
+    <section>
+      <h2>Scans</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Bot</th><th>Status</th><th>Attacks</th><th>Tries</th><th>Started</th></tr></thead>
+        <tbody id="scans"></tbody>
+      </table></div>
+      <p id="no-scans" hidden>No scans yet. Start one above.</p>
+    </section>
+  </main>
+
+  <main id="detail" hidden></main>
+  <script src="app.js"></script>
+</body>
+</html>

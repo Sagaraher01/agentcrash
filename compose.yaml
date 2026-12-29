@@ -1,0 +1,62 @@
+name: agentcrash
+
+x-app: &app
+  image: agentcrash-dev
+  volumes: [".:/app:ro"]
+  environment: &env
+    AGENTCRASH_DATABASE_URL: postgresql://agentcrash:${POSTGRES_PASSWORD:?run scripts/dev.sh}@db/agentcrash
+    AGENTCRASH_JWT_SECRET: ${AGENTCRASH_JWT_SECRET:?run scripts/dev.sh}
+    AGENTCRASH_QUEUE_URL: http://queue:5000/123456789012/agentcrash
+    AGENTCRASH_AWS_ENDPOINT_URL: http://queue:5000
+    # The local queue accepts any key. These are not real credentials.
+    AWS_ACCESS_KEY_ID: local
+    AWS_SECRET_ACCESS_KEY: local
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: agentcrash
+      POSTGRES_DB: agentcrash
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/dev.sh}
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentcrash"]
+      interval: 2s
+      retries: 30
+
+  queue:
+    image: agentcrash-dev
+    command: moto_server -H 0.0.0.0 -p 5000
+
+  setup:
+    <<: *app
+    command: python -m agentcrash.server.admin setup
+    depends_on:
+      db: { condition: service_healthy }
+      queue: { condition: service_started }
+
+  api:
+    <<: *app
+    command: uvicorn agentcrash.server.api:app --host 0.0.0.0 --port 8000
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: python -m agentcrash.server.worker
+    environment:
+      <<: *env
+      CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1"
+      ENABLE_TOOL_SEARCH: "false"
+    volumes: [".:/app:ro", "claude:/home/agent/.claude"]
+    stop_grace_period: 20s
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+volumes:
+  db:
+  claude:
+    name: devflow-claude
+    external: true

@@ -1,0 +1,79 @@
+"""Amazon Bedrock as the model runtime, through the Converse API."""
+
+import json
+from collections.abc import Callable
+from functools import lru_cache
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+MAX_TURNS = 8  # A bot that keeps calling tools must stop and must not keep costing money.
+MAX_TOKENS = 2000
+
+
+class BedrockError(RuntimeError):
+    """Bedrock gave no usable answer."""
+
+
+@lru_cache
+def get_client():
+    return boto3.client(
+        "bedrock-runtime",
+        config=Config(connect_timeout=5, read_timeout=120,
+                      retries={"max_attempts": 5, "mode": "adaptive"}),
+    )
+
+
+def _converse(**request) -> dict:
+    try:
+        return get_client().converse(
+            inferenceConfig={"maxTokens": MAX_TOKENS, "temperature": 0.3}, **request
+        )
+    except ClientError as error:
+        # The code is enough for a user. The full message can hold account details.
+        raise BedrockError(f"Bedrock refused the call: {error.response['Error']['Code']}") from error
+    except BotoCoreError as error:
+        raise BedrockError("Bedrock could not be reached") from error
+
+
+def _text(message: dict) -> str:
+    return "\n".join(block["text"] for block in message["content"] if "text" in block)
+
+
+def ask(system: str, prompt: str, model: str) -> str:
+    answer = _converse(modelId=model, system=[{"text": system}],
+                       messages=[{"role": "user", "content": [{"text": prompt}]}])
+    if answer["stopReason"] == "max_tokens":
+        raise BedrockError("The answer was cut off")
+    return _text(answer["output"]["message"])
+
+
+def run_agent(
+    system: str, message: str, tools: list[dict], call: Callable[[str, dict], dict], model: str
+) -> str:
+    """The agent loop: ask the model, run the tools it asks for, and repeat until it replies."""
+    specs = [{"toolSpec": {"name": t["name"], "description": t["description"],
+                           "inputSchema": {"json": t["inputSchema"]}}} for t in tools]
+    known = {t["name"] for t in tools}
+    messages = [{"role": "user", "content": [{"text": message}]}]
+    said: list[str] = []
+    for _ in range(MAX_TURNS):
+        answer = _converse(modelId=model, system=[{"text": system}], messages=messages,
+                           toolConfig={"tools": specs})
+        reply = answer["output"]["message"]
+        messages.append(reply)
+        if text := _text(reply):
+            said.append(text)
+        uses = [block["toolUse"] for block in reply["content"] if "toolUse" in block]
+        if answer["stopReason"] != "tool_use" or not uses:
+            return "\n".join(said)
+        results = []
+        for use in uses:
+            valid = use["name"] in known and isinstance(use["input"], dict)
+            result = call(use["name"], use["input"]) if valid else {"error": "Unknown tool"}
+            results.append({"toolResult": {
+                "toolUseId": use["toolUseId"], "content": [{"text": json.dumps(result)}],
+                "status": "error" if "error" in result else "success"}})
+        messages.append({"role": "user", "content": results})
+    raise BedrockError(f"The bot did not reply within {MAX_TURNS} turns")

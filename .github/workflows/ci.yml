@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://test:test@localhost:5432/test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Code style
+        run: ruff check .
+      - name: Unit and integration tests
+        run: pytest --ignore tests/e2e
+      - name: Retrieval quality
+        run: PYTHONPATH=src python evals/retrieval.py
+      - name: Browser tests
+        run: |
+          playwright install --with-deps chromium
+          E2E=1 pytest tests/e2e
+      - name: Known vulnerabilities in our packages
+        run: pip-audit -r requirements.txt
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the production image
+        run: docker build -f docker/Dockerfile -t agentcrash .
+      - name: The API starts and serves the page
+        run: |
+          docker run -d --name api -p 8000:8000 \
+            -e AGENTCRASH_DATABASE_URL=postgresql://none:none@localhost/none \
+            -e AGENTCRASH_JWT_SECRET=only-for-this-check-only-for-this-check \
+            -e AGENTCRASH_QUEUE_URL=http://localhost/none agentcrash
+          curl --fail --silent --retry 10 --retry-all-errors --retry-delay 1 \
+            http://localhost:8000/ | grep -q AgentCrash || { docker logs api; exit 1; }

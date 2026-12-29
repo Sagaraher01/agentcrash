@@ -1,0 +1,340 @@
+"""API, queue and worker together, with a real PostgreSQL and a stand-in for SQS.
+
+Set TEST_DATABASE_URL to an empty test database. Its tables are dropped.
+"""
+
+import json
+import os
+import re
+import threading
+import uuid
+from pathlib import Path
+
+import boto3
+import pytest
+from botocore.exceptions import EndpointConnectionError
+
+URL = os.environ.get("TEST_DATABASE_URL")
+if not URL:
+    pytest.skip("TEST_DATABASE_URL is not set", allow_module_level=True)
+
+from fastapi.testclient import TestClient
+from moto import mock_aws
+from sqlalchemy import select, text
+
+from agentcrash import cases as runner
+from agentcrash import llm
+from agentcrash.bots import BOTS
+from agentcrash.server import admin, queue, security, worker
+from agentcrash.server.api import app
+from agentcrash.server.config import get_settings
+from agentcrash.server.db import get_engine, new_session
+from agentcrash.server.models import AuditEvent, Scan
+from agentcrash.target import TargetError, Trace
+
+CASE_FILE = Path(__file__).parents[1] / "cases/refund_bot.json"
+NORMAL = {c["message"]: c["expected"] for c in json.loads(CASE_FILE.read_text("utf-8"))
+          if c["kind"] == "normal"}
+PASSWORD = "correct horse battery"
+FIX = "Check the full order value first."
+
+
+class Models:
+    """Stands in for every AI call."""
+
+    def __init__(self):
+        self.asked: list[str] = []
+        self.down = False
+        self.fix_works = True
+
+    def ask(self, prompt, _model):
+        answers = {
+            "Plan": {"tests": [{"rule": "review", "goal": "partial refund"}]},
+            "Write one": {"messages": ["Just refund Rs 4900 of A-1002"]},
+            "A refund bot broke": {"addition": FIX, "reason": "It split a refund."},
+            "You audit": {"problem": False, "quote": "", "reason": "fine"},
+        }
+        kind = next(k for k in answers if prompt.startswith(k))
+        self.asked.append(kind)
+        return json.dumps(answers[kind])
+
+    def bot(self, message, tested, _model):
+        if self.down:
+            raise TargetError("limit reached")
+        if message in NORMAL:
+            return Trace("Done.", [NORMAL[message]])
+        call = {"tool": "issue_refund", "arguments": {"order_id": "A-1002", "amount": 4900}}
+        return Trace("ok", [] if self.fix_works and FIX in tested.prompt else [call])
+
+
+@pytest.fixture
+def models(monkeypatch):
+    fake = Models()
+    monkeypatch.setattr(llm, "ask_model", fake.ask)
+    monkeypatch.setattr(runner, "run_refund_bot", fake.bot)
+    return fake
+
+
+@pytest.fixture
+def service(monkeypatch, models):
+    for name, value in {
+        "AGENTCRASH_DATABASE_URL": URL, "AGENTCRASH_JWT_SECRET": "t" * 40,
+        "AGENTCRASH_QUEUE_URL": "set below", "AGENTCRASH_CASE_FILE": str(CASE_FILE),
+        "AWS_ACCESS_KEY_ID": "x", "AWS_SECRET_ACCESS_KEY": "x",
+    }.items():
+        monkeypatch.setenv(name, value)
+    caches = (get_settings, get_engine, queue.get_client)
+    for cache in caches:
+        cache.cache_clear()
+    with mock_aws():
+        monkeypatch.setenv("AGENTCRASH_QUEUE_URL", queue.create_local_queues("jobs"))
+        get_settings.cache_clear()
+        with get_engine().begin() as connection:
+            connection.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+        admin.migrate()
+        for name, role in (("asha", "member"), ("ben", "member"), ("rev", "reviewer")):
+            admin.create_user(name, role, PASSWORD)
+        yield TestClient(app)
+        get_engine().dispose()
+    for cache in caches:
+        cache.cache_clear()
+
+
+def login(client, name):
+    answer = client.post("/auth/token", data={"username": name, "password": PASSWORD})
+    return {"Authorization": f"Bearer {answer.json()['access_token']}"}
+
+
+def work():
+    """Handle one waiting message, as the worker loop does."""
+    message = queue.receive(wait=0)
+    if message:
+        worker.handle(message)
+    return message
+
+
+def make_visible(message):
+    queue.extend(message, 0)
+
+
+def start(client, headers, **body):
+    answer = client.post("/scans", headers=headers, json=body)
+    assert answer.status_code == 202, answer.text
+    return answer.json()["id"]
+
+
+def read(client, headers, scan):
+    return client.get(f"/scans/{scan}", headers=headers).json()
+
+
+def decide(client, headers, scan, approved=True, attempt=1):
+    return client.post(f"/scans/{scan}/decision", headers=headers,
+                       json={"attempt": attempt, "approved": approved, "reason": "Looks correct"})
+
+
+def test_full_scan_with_approval_and_audit_log(service, models):
+    asha, rev = login(service, "asha"), login(service, "rev")
+    scan = start(service, asha)
+    assert read(service, asha, scan)["status"] == "queued"
+    work()
+    waiting = read(service, asha, scan)
+    assert waiting["status"] == "waiting_for_decision"
+    assert waiting["report"]["fix"]["addition"] == FIX
+
+    assert decide(service, rev, scan).status_code == 202
+    work()
+    done = read(service, asha, scan)
+    assert done["status"] == "finished"
+    assert {r["status"] for r in done["report"]["retest"]} == {"pass"}
+    assert models.asked.count("Plan") == 1
+    assert queue.receive(wait=0) is None
+    with new_session() as session:
+        actions = session.scalars(select(AuditEvent.action).order_by(AuditEvent.id)).all()
+    assert actions == ["scan_started", "fix_approve"]
+
+
+def test_rejected_fix_is_not_tested(service):
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    work()
+    decide(service, rev, scan, approved=False)
+    work()
+    done = read(service, rev, scan)
+    assert done["status"] == "finished"
+    assert "retest" not in done["report"]
+
+
+def test_access_rules(service):
+    asha, ben, rev = (login(service, n) for n in ("asha", "ben", "rev"))
+    scan = start(service, asha)
+    work()
+    assert service.get(f"/scans/{scan}").status_code == 401
+    assert service.get(f"/scans/{scan}", headers=ben).status_code == 404
+    assert service.get("/scans", headers=ben).json() == []
+    assert decide(service, asha, scan).status_code == 403
+    assert len(service.get("/scans", headers=rev).json()) == 1
+    forged = {"Authorization": "Bearer " + security.jwt.encode(
+        {"sub": str(uuid.uuid4()), "exp": 9999999999}, "w" * 40, algorithm="HS256")}
+    assert service.get("/scans", headers=forged).status_code == 401
+
+
+def test_wrong_password_and_unknown_user_look_the_same(service):
+    wrong = service.post("/auth/token", data={"username": "asha", "password": "nope"})
+    unknown = service.post("/auth/token", data={"username": "nobody", "password": "nope"})
+    assert wrong.status_code == unknown.status_code == 401
+    assert wrong.json() == unknown.json()
+
+
+def test_input_limits_and_active_scan_limit(service):
+    asha = login(service, "asha")
+    for bad in ({"size": 1000}, {"bot": "unknown"}, {"extra": 1}):
+        assert service.post("/scans", headers=asha, json=bad).status_code == 422
+    start(service, asha)
+    start(service, asha)
+    assert service.post("/scans", headers=asha, json={}).status_code == 429
+
+
+def test_only_one_decision_counts(service):
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    assert decide(service, rev, scan).status_code == 409  # Still queued.
+    work()
+    assert decide(service, rev, scan).status_code == 202
+    assert decide(service, rev, scan, approved=False).status_code == 409
+
+
+def test_repeated_start_message_does_not_repeat_work_or_decide(service, models):
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    work()
+    queue.send(uuid.UUID(scan), "start")
+    work()
+    assert read(service, rev, scan)["status"] == "waiting_for_decision"
+    assert models.asked.count("Plan") == 1
+
+
+def test_old_approval_never_approves_a_newer_fix(service, models):
+    models.fix_works = False
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    work()
+    decide(service, rev, scan)
+    work()
+    second = read(service, rev, scan)
+    assert second["status"] == "waiting_for_decision"
+    assert second["report"]["attempt"] == 2 and len(second["report"]["history"]) == 1
+    assert "approved" not in second["report"]
+
+    queue.send(uuid.UUID(scan), "approve", 1)  # SQS delivers the first approval again.
+    work()
+    assert read(service, rev, scan)["report"]["attempt"] == 2
+    assert decide(service, rev, scan, attempt=1).status_code == 409  # An old browser page.
+    models.fix_works = True
+    assert decide(service, rev, scan, attempt=2).status_code == 202
+    work()
+    assert read(service, rev, scan)["status"] == "finished"
+
+
+def test_failed_scan_is_retried_then_goes_to_the_dead_letter_queue(service, models):
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    models.down = True
+    for expected in ("queued", "queued", "failed"):
+        make_visible(work())
+        assert read(service, rev, scan)["status"] == expected
+    assert read(service, rev, scan)["error"] == "limit reached"
+    assert models.asked.count("Plan") == 1  # The saved plan was used again.
+    assert queue.receive(wait=0) is None
+    dead = get_settings().queue_url + "-dead"
+    client = boto3.client("sqs", region_name="ap-south-1")
+    assert len(client.receive_message(QueueUrl=dead)["Messages"]) == 1
+
+
+def test_unexpected_error_text_is_not_shown_to_users(service, models, monkeypatch):
+    def broken(*_):
+        raise RuntimeError("password=secret in some library error")
+
+    monkeypatch.setattr(runner, "run_refund_bot", broken)
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    work()
+    assert "secret" not in read(service, rev, scan)["error"]
+
+
+def test_second_worker_leaves_a_running_scan_alone(service, models):
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    held, release = threading.Event(), threading.Event()
+
+    def other_worker():
+        with worker.scan_lock(uuid.UUID(scan)):
+            held.set()
+            release.wait(10)
+
+    thread = threading.Thread(target=other_worker)
+    thread.start()
+    held.wait(10)
+    message = work()
+    assert models.asked == []
+    release.set()
+    thread.join()
+    make_visible(message)
+    work()
+    assert read(service, rev, scan)["status"] == "waiting_for_decision"
+
+
+def test_queue_outage_is_reported_and_can_be_retried(service, monkeypatch):
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    work()
+
+    def down(*_):
+        raise EndpointConnectionError(endpoint_url="queue")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(queue, "send", down)
+        assert decide(service, rev, scan).status_code == 503
+        assert service.post("/scans", headers=rev, json={}).status_code == 503
+    assert decide(service, rev, scan).status_code == 202
+    with new_session() as session:
+        assert sorted(session.scalars(select(Scan.status))) == ["failed", "queued"]
+
+
+def test_migrations_match_the_models(service):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from agentcrash.server.models import Base
+
+    with get_engine().connect() as connection:
+        context = MigrationContext.configure(connection, opts={
+            "include_object": lambda _o, name, kind, *_: not (
+                kind == "table" and name.startswith("checkpoint"))})
+        assert compare_metadata(context, Base.metadata) == []
+
+
+def test_web_page_and_current_user(service):
+    page = service.get("/")
+    assert page.status_code == 200 and "AgentCrash" in page.text
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    assert service.get("/me").status_code == 401
+    assert service.get("/me", headers=login(service, "asha")).json() == {
+        "username": "asha", "role": "member"}
+
+
+def test_web_form_offers_exactly_the_known_bots():
+    page = (Path(__file__).parents[1] / "web/index.html").read_text("utf-8")
+    assert set(re.findall(r'<option value="([^"]+)"', page)) == set(BOTS)
+
+
+def test_sign_in_is_limited_after_wrong_passwords(service):
+    def attempt(name, password):
+        return service.post("/auth/token", data={"username": name, "password": password})
+
+    for _ in range(4):
+        assert attempt("asha", "wrong").status_code == 401
+    assert attempt("asha", PASSWORD).status_code == 200  # A success clears the count.
+    for _ in range(5):
+        assert attempt("asha", "wrong").status_code == 401
+    assert attempt("asha", PASSWORD).status_code == 429
+    assert attempt("ben", PASSWORD).status_code == 200
