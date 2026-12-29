@@ -9,7 +9,7 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 MAX_TURNS = 8  # A bot that keeps calling tools must stop and must not keep costing money.
-MAX_TOKENS = 2000
+MAX_TOKENS = 4000  # Reasoning models spend part of this before they answer.
 
 
 class BedrockError(RuntimeError):
@@ -62,7 +62,9 @@ def run_agent(
         answer = _converse(modelId=model, system=[{"text": system}], messages=messages,
                            toolConfig={"tools": specs})
         reply = answer["output"]["message"]
-        messages.append(reply)
+        # Hidden reasoning is not sent back: not every model accepts it as input.
+        messages.append({"role": "assistant", "content": [
+            block for block in reply["content"] if "reasoningContent" not in block]})
         if text := _text(reply):
             said.append(text)
         uses = [block["toolUse"] for block in reply["content"] if "toolUse" in block]

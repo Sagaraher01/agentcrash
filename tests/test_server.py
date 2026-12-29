@@ -6,6 +6,8 @@ Set TEST_DATABASE_URL to an empty test database. Its tables are dropped.
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
 import uuid
 from pathlib import Path
@@ -20,14 +22,14 @@ if not URL:
 
 from fastapi.testclient import TestClient
 from moto import mock_aws
-from sqlalchemy import select, text
+from sqlalchemy import make_url, select, text
 
 from agentcrash import cases as runner
 from agentcrash import llm
 from agentcrash.bots import BOTS
 from agentcrash.server import admin, queue, security, worker
 from agentcrash.server.api import app
-from agentcrash.server.config import get_settings
+from agentcrash.server.config import Settings, get_settings
 from agentcrash.server.db import get_engine, new_session
 from agentcrash.server.models import AuditEvent, Scan
 from agentcrash.target import TargetError, Trace
@@ -338,3 +340,42 @@ def test_sign_in_is_limited_after_wrong_passwords(service):
         assert attempt("asha", "wrong").status_code == 401
     assert attempt("asha", PASSWORD).status_code == 429
     assert attempt("ben", PASSWORD).status_code == 200
+
+
+def test_sign_in_limit_uses_the_address_from_the_gateway(service, monkeypatch):
+    monkeypatch.setenv("AGENTCRASH_CLIENT_ADDRESS_HEADER", "x-client-address")
+    get_settings.cache_clear()
+
+    def attempt(address, password):
+        return service.post("/auth/token", headers={"x-client-address": address},
+                            data={"username": "asha", "password": password}).status_code
+
+    assert [attempt("1.1.1.1", "wrong") for _ in range(6)][-1] == 429
+    with new_session() as session:
+        rows = session.execute(text("SELECT * FROM sign_in_failures")).mappings().all()
+    assert "1.1.1.1" in str(rows)
+
+
+def test_two_new_servers_can_prepare_an_empty_database_together(service, monkeypatch):
+    monkeypatch.setenv("AGENTCRASH_FIRST_USER", "first")
+    monkeypatch.setenv("AGENTCRASH_FIRST_PASSWORD", PASSWORD)
+    get_settings.cache_clear()
+    with get_engine().begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
+    environment = {**os.environ, "PYTHONPATH": str(CASE_FILE.parents[1] / "src")}
+    servers = [subprocess.Popen([sys.executable, "-m", "agentcrash.server.admin", "migrate"],
+                                env=environment) for _ in range(2)]
+    assert [server.wait(60) for server in servers] == [0, 0]
+    assert service.get("/me", headers=login(service, "first")).json()["role"] == "reviewer"
+
+
+def test_database_url_is_built_from_the_parts_that_aws_stores(service, monkeypatch):
+    monkeypatch.delenv("AGENTCRASH_DATABASE_URL")
+    for name, value in {"HOST": "db.internal", "USER": "app", "PASSWORD": "a/b@c%d"}.items():
+        monkeypatch.setenv(f"AGENTCRASH_DB_{name}", value)
+    url = make_url(Settings().database_url)
+    assert (url.host, url.username, url.password) == ("db.internal", "app", "a/b@c%d")
+    assert url.query == {"sslmode": "require"}
+    monkeypatch.delenv("AGENTCRASH_DB_PASSWORD")
+    with pytest.raises(ValueError, match="AGENTCRASH_DATABASE_URL"):
+        Settings()

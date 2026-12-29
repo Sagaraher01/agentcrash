@@ -115,12 +115,18 @@ def health(session: Db) -> dict:
     return {"status": "ok"}
 
 
+def caller_address(request: Request) -> str:
+    if header := get_settings().client_address_header:
+        return request.headers.get(header, "unknown")
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/auth/token")
 def sign_in(
     form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Request, session: Db
 ) -> Token:
     # Count per name and address: a stranger elsewhere cannot lock the real user out.
-    address = request.client.host if request.client else "unknown"
+    address = caller_address(request)
     who = f"{form.username.lower()[:50]}|{address}"[:120]
     mine = SignInFailure.who == who
     recent = SignInFailure.created_at > func.now() - timedelta(minutes=15)

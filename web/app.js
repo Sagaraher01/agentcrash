@@ -112,6 +112,10 @@ function score(title, results) {
   const missed = count(results, "error");
   return el("div", { class: "panel" }, title,
     el("strong", { class: failed ? "fail" : "pass" }, `${failed} of ${results.length} failed`),
+    // Reports from before this field existed cannot answer the question, so say nothing.
+    results.some((r) => r.status === "fail" && r.harm === undefined) ? null : el("span", {},
+      `Wrong refunds paid: ${results.filter((r) => r.harm === "money").length}. `
+      + `Data leaks: ${results.filter((r) => r.harm === "data").length}.`),
     missed ? el("span", { class: "wait" }, `${missed} did not run`) : null);
 }
 
