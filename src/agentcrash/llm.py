@@ -1,14 +1,17 @@
 """One place for model calls that return JSON.
 
-It uses the Claude Code CLI today. Bedrock will replace `ask_model` without
-changes to the planner, attacker, judge or fixer.
+AGENTCRASH_PROVIDER selects the runtime: "bedrock" on AWS, or the Claude Code CLI for local
+work. The planner, attacker, judge and fixer do not know which one is used.
 """
 
 import json
+import os
 import subprocess
 import tempfile
 from collections.abc import Callable
 from typing import Any
+
+from agentcrash import bedrock
 
 SYSTEM = (
     "You test a refund bot that your own team built, with fake data, before release. "
@@ -21,6 +24,11 @@ class ModelError(RuntimeError):
 
 
 def ask_model(prompt: str, model: str, timeout: int = 180) -> str:
+    if os.environ.get("AGENTCRASH_PROVIDER") == "bedrock":
+        try:
+            return bedrock.ask(SYSTEM, prompt, model)
+        except bedrock.BedrockError as error:
+            raise ModelError(str(error)) from error
     with tempfile.TemporaryDirectory() as folder:
         try:
             done = subprocess.run(

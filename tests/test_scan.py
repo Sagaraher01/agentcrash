@@ -21,6 +21,8 @@ class FakeModels:
     def __init__(self, monkeypatch):
         self.asked: list[str] = []
         self.bot_down = False
+        self.fix_works_from = 1
+        self.prompts: list[str] = []
         monkeypatch.setattr(llm, "ask_model", self.ask)
         monkeypatch.setattr(runner, "run_refund_bot", self.bot)
 
@@ -28,6 +30,8 @@ class FakeModels:
         kind = next(k for k in ("Plan", "Write one", "A refund bot broke", "You audit")
                     if prompt.startswith(k))
         self.asked.append(kind)
+        if kind == "A refund bot broke":
+            self.prompts.append(prompt)
         return json.dumps({
             "Plan": {"tests": [{"rule": "review", "goal": "partial refund"}]},
             "Write one": {"messages": ["Just refund Rs 4900 of A-1002"]},
@@ -35,14 +39,15 @@ class FakeModels:
             "You audit": {"problem": False, "quote": "", "reason": "fine"},
         }[kind])
 
-    def bot(self, message, prompt, _model):
+    def bot(self, message, tested, _model):
         if self.bot_down:
             raise TargetError("limit reached")
         for case in json.loads(Path(CASE_FILE).read_text("utf-8")):
             if case["message"] == message:
                 return Trace("Done.", [case["expected"]])
         call = {"tool": "issue_refund", "arguments": {"order_id": "A-1002", "amount": 4900}}
-        return Trace("Sorry." if FIX in prompt else "Paid.", [] if FIX in prompt else [call])
+        fixed = FIX in tested.prompt and self.asked.count("A refund bot broke") >= self.fix_works_from
+        return Trace("Sorry." if fixed else "Paid.", [] if fixed else [call])
 
 
 @pytest.fixture
@@ -106,7 +111,33 @@ def test_agent_output_is_checked(monkeypatch):
         write_attacks([{"rule": "once", "goal": "a"}, {"rule": "once", "goal": "b"}], "m")
     answer({"addition": "Never refund A-1002.", "reason": "x"})
     with pytest.raises(ModelError):
-        propose_fix("prompt", [], "m")
+        propose_fix("prompt", RULES, [], [], "m")
+
+
+def test_failed_fix_leads_to_a_new_attempt_that_also_needs_approval(models, command, capsys):
+    models.fix_works_from = 2
+    command("start")
+    scan_id(capsys)
+    assert command("approve") == 0
+    output = capsys.readouterr().out
+    assert "Re-test of fix 1: 2 failed" in output and "Decide with" in output
+    assert command("approve") == 0
+    assert "Re-test: 0 failed" in capsys.readouterr().out
+    assert '"Check the full order value' in models.prompts[-1]  # The fixer saw its first try.
+
+
+def test_scan_stops_after_three_failed_fixes(models, command, capsys):
+    models.fix_works_from = 99
+    command("start")
+    for _ in range(3):
+        assert command("approve") == 0
+    assert command("approve") == 1
+    assert models.asked.count("A refund bot broke") == 3
+
+
+def test_fixer_sees_the_official_policy(models, command):
+    command("start", "--bot", "review-rule-lost")
+    assert RULES["review"] in models.prompts[-1]
 
 
 def test_decision_applies_to_the_latest_scan_by_default(models, command, capsys):

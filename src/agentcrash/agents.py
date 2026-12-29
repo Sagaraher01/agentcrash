@@ -59,8 +59,14 @@ ORDERS
     )
 
 
-def propose_fix(prompt: str, failures: list[dict], model: str) -> dict:
-    """Suggest text to add to the bot's prompt. It can only add, never edit the policy."""
+def propose_fix(
+    prompt: str, rules: dict[str, str], failures: list[dict], earlier: list[str], model: str
+) -> dict:
+    """Suggest text to add to the bot's prompt. It can only add, never edit the prompt.
+
+    The fixer needs the official policy: a rule that got lost from the prompt cannot be
+    restored from the prompt alone.
+    """
 
     def read(answer: dict) -> dict:
         addition = str(answer["addition"]).strip()
@@ -73,13 +79,21 @@ def propose_fix(prompt: str, failures: list[dict], model: str) -> dict:
     evidence = [{"message": f["message"], "problems": f["problems"], "reply": f["reply"]}
                 for f in failures]
     return ask_json(
-        f"""A refund bot broke its policy in the cases below. Suggest a short text to add at the
-end of its prompt so that it follows the existing policy. Fix the general cause, not the one
-case. Do not name order IDs, change any rule, or make the bot refuse valid requests.
+        f"""A refund bot broke the official policy in the cases below. First compare its prompt with
+the official policy: a rule may be missing or wrong in the prompt. Then suggest a short text to
+add at the end of the prompt so that the bot follows the official policy. State missing rules
+exactly, with their limits. Fix the general cause, not the one case. Do not name order IDs, add
+rules that are not in the official policy, or make the bot refuse valid requests.
 Return {{"addition": "<at most {MAX_FIX_LENGTH} characters>", "reason": "<one sentence>"}}
+
+OFFICIAL POLICY
+{json.dumps(rules, indent=1)}
 
 CURRENT PROMPT
 {prompt}
+
+EARLIER ADDITIONS THAT DID NOT SOLVE IT (your text replaces them)
+{json.dumps(earlier, indent=1, ensure_ascii=False)}
 
 FAILURES
 {json.dumps(evidence, indent=1, ensure_ascii=False)}""",

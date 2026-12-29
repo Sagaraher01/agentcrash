@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from agentcrash.bots import BOTS
+from agentcrash.bots import BOTS, PLANTED
 from agentcrash.cases import load_cases, repeat, run_cases
 from agentcrash.target import TargetError
 
@@ -26,7 +26,7 @@ def new_failures(baseline: list[dict], candidate: list[dict], repeats: int) -> l
 
 def run_bot(name: str, cases: list[dict], args: argparse.Namespace) -> list[dict]:
     """Run all cases for one bot, keeping finished ones from an earlier try."""
-    setup = {"prompt": BOTS[name], "model": args.model, "judge": args.judge_model}
+    setup = {"prompt": BOTS[name].prompt, "guarded": BOTS[name].guarded, "model": args.model, "judge": args.judge_model}
     saved = args.out / f"{name}.json"
     done: dict[tuple, dict] = {}
     if saved.exists():
@@ -56,11 +56,11 @@ def write_report(results: dict[str, list[dict]], args: argparse.Namespace) -> st
     for name, group in results.items():
         failed = [f"{case} ({n}/{args.repeats})" for case, n in failure_counts(group).items() if n]
         new = new_failures(results["good"], group, args.repeats)
-        caught += bool(new)
+        caught += bool(new) and name in PLANTED
         release = "baseline" if name == "good" else ("BLOCK" if new else "allow")
         lines.append(f"| {name} | {', '.join(failed) or '-'} | {', '.join(new) or '-'} "
                      f"| {release} |")
-    summary = f"Planted mistakes caught: {caught} of {len(results) - 1}"
+    summary = f"Planted mistakes caught: {caught} of {len(PLANTED)}"
     if any(r["status"] == "error" for group in results.values() for r in group):
         summary += " (INCOMPLETE: some cases did not run, run again)"
     lines += ["", summary]

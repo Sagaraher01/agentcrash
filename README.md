@@ -24,7 +24,7 @@ Needs Docker and the `devflow-agent` image from `experiments/experiment-1`.
     ./scripts/dev.sh up
     ./scripts/dev.sh user <name>
 
-Then open http://localhost:8000/docs and select **Authorize**.
+Then open http://localhost:8000. The API reference is at http://localhost:8000/docs.
 
 ## Test
 
@@ -37,3 +37,6 @@ Then open http://localhost:8000/docs and select **Authorize**.
 ## Status
 
 In development. Not deployed. The local setup uses a stand-in for Amazon SQS.
+
+The browser tests also need `E2E=1` and `playwright install chromium`.
+Search quality in the handbook: `PYTHONPATH=src python evals/retrieval.py`.

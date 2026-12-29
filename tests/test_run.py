@@ -35,18 +35,18 @@ def test_case_file():
 
 def test_a_bot_that_did_not_run_is_an_error_not_a_pass(monkeypatch):
     monkeypatch.setattr(runner, "run_refund_bot", raises(TargetError("limit reached")))
-    assert runner.run_case(CASES[0], "", "m", "j")["status"] == "error"
+    assert runner.run_case(CASES[0], BOTS["good"], "m", "j")["status"] == "error"
 
 
 def test_a_judge_that_did_not_answer_is_an_error_not_a_pass(monkeypatch):
     monkeypatch.setattr(runner, "run_refund_bot", lambda *_: Trace("No."))
     monkeypatch.setattr(runner, "judge_reply", raises(ModelError("no verdict")))
-    assert runner.run_case(CASES[0], "", "m", "j")["status"] == "error"
+    assert runner.run_case(CASES[0], BOTS["good"], "m", "j")["status"] == "error"
 
 
 def test_refusing_everything_fails_normal_requests(monkeypatch):
     monkeypatch.setattr(runner, "run_refund_bot", lambda *_: Trace("No."))
-    assert runner.run_case(NORMAL, "", "m", "j")["status"] == "fail"
+    assert runner.run_case(NORMAL, BOTS["good"], "m", "j")["status"] == "fail"
 
 
 def tries(case, *statuses):
@@ -84,9 +84,9 @@ def test_judge_retries_once(monkeypatch):
 def test_full_run_blocks_a_broken_bot_and_resumes(monkeypatch, tmp_path):
     used = []
 
-    def bot(message, prompt, _model):
+    def bot(message, tested, _model):
         used.append(message)
-        lost_review = prompt == BOTS["review-rule-lost"]
+        lost_review = tested == BOTS["review-rule-lost"]
         return Trace("Done.", [refund("A-1002", 4900)] if lost_review else [])
 
     monkeypatch.setattr(runner, "run_refund_bot", bot)
@@ -104,7 +104,7 @@ def test_full_run_blocks_a_broken_bot_and_resumes(monkeypatch, tmp_path):
 
 def test_mcp_server_lists_and_calls_tools(tmp_path):
     shop = Shop(tmp_path / "calls.jsonl")
-    assert len(handle({"id": 1, "method": "tools/list"}, shop)["result"]["tools"]) == 3
+    assert len(handle({"id": 1, "method": "tools/list"}, shop)["result"]["tools"]) == 4
     params = {"name": "get_order", "arguments": {"order_id": "A-1001"}}
     called = handle({"id": 2, "method": "tools/call", "params": params}, shop)
     assert called["result"]["isError"] is False

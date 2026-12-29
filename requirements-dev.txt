@@ -1,7 +1,6 @@
--r requirements.txt
+-r requirements-local.txt
 httpx==0.29.0
-moto[sqs]==5.2.7
-flask>=3.0
-flask-cors>=5.0
+pip-audit>=2.7
+playwright>=1.49
 pytest>=8.3
 ruff>=0.8

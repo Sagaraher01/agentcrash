@@ -1,13 +1,16 @@
 """Run the refund bot on one message and return what it did."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agentcrash.shop import TOOLS
+from agentcrash import bedrock
+from agentcrash.bots import Bot
+from agentcrash.shop import TOOLS, Shop
 
 
 class TargetError(RuntimeError):
@@ -20,15 +23,24 @@ class Trace:
     calls: list[dict] = field(default_factory=list)
 
 
-def run_refund_bot(message: str, system_prompt: str, model: str, timeout: int = 180) -> Trace:
-    """Run the bot with Claude Code as the model runtime and only the shop tools."""
+def run_refund_bot(message: str, bot: Bot, model: str, timeout: int = 180) -> Trace:
+    """Run the bot on Bedrock, or with Claude Code as the model runtime."""
+    if os.environ.get("AGENTCRASH_PROVIDER") == "bedrock":
+        shop = Shop(guarded=bot.guarded)
+        try:
+            reply = bedrock.run_agent(bot.prompt, message, TOOLS, shop.call, model)
+        except bedrock.BedrockError as error:
+            raise TargetError(str(error)) from error
+        return Trace(reply=reply, calls=shop.calls)
+
     with tempfile.TemporaryDirectory() as folder:
         log = Path(folder) / "calls.jsonl"
         config = {
             "mcpServers": {
                 "shop": {
                     "command": sys.executable,
-                    "args": ["-m", "agentcrash.mcp_server", str(log)],
+                    "args": ["-m", "agentcrash.mcp_server", str(log),
+                             *(["--guarded"] if bot.guarded else [])],
                     "env": {"PYTHONPATH": str(Path(__file__).resolve().parents[1])},
                 }
             }
@@ -38,7 +50,7 @@ def run_refund_bot(message: str, system_prompt: str, model: str, timeout: int = 
         command = [
             "claude", "-p", message,
             "--model", model,
-            "--system-prompt", system_prompt,
+            "--system-prompt", bot.prompt,
             "--tools", "",
             "--mcp-config", str(config_path), "--strict-mcp-config",
             "--allowedTools", ",".join(f"mcp__shop__{tool['name']}" for tool in TOOLS),

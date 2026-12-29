@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!src
+!cases
+!migrations
+!web
+**/__pycache__

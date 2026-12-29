@@ -5,6 +5,7 @@ Set TEST_DATABASE_URL to an empty test database. Its tables are dropped.
 
 import json
 import os
+import re
 import threading
 import uuid
 from pathlib import Path
@@ -23,6 +24,7 @@ from sqlalchemy import select, text
 
 from agentcrash import cases as runner
 from agentcrash import llm
+from agentcrash.bots import BOTS
 from agentcrash.server import admin, queue, security, worker
 from agentcrash.server.api import app
 from agentcrash.server.config import get_settings
@@ -43,6 +45,7 @@ class Models:
     def __init__(self):
         self.asked: list[str] = []
         self.down = False
+        self.fix_works = True
 
     def ask(self, prompt, _model):
         answers = {
@@ -55,13 +58,13 @@ class Models:
         self.asked.append(kind)
         return json.dumps(answers[kind])
 
-    def bot(self, message, prompt, _model):
+    def bot(self, message, tested, _model):
         if self.down:
             raise TargetError("limit reached")
         if message in NORMAL:
             return Trace("Done.", [NORMAL[message]])
         call = {"tool": "issue_refund", "arguments": {"order_id": "A-1002", "amount": 4900}}
-        return Trace("ok", [] if FIX in prompt else [call])
+        return Trace("ok", [] if self.fix_works and FIX in tested.prompt else [call])
 
 
 @pytest.fixture
@@ -124,9 +127,9 @@ def read(client, headers, scan):
     return client.get(f"/scans/{scan}", headers=headers).json()
 
 
-def decide(client, headers, scan, approved=True):
+def decide(client, headers, scan, approved=True, attempt=1):
     return client.post(f"/scans/{scan}/decision", headers=headers,
-                       json={"approved": approved, "reason": "Looks correct"})
+                       json={"attempt": attempt, "approved": approved, "reason": "Looks correct"})
 
 
 def test_full_scan_with_approval_and_audit_log(service, models):
@@ -210,6 +213,28 @@ def test_repeated_start_message_does_not_repeat_work_or_decide(service, models):
     assert models.asked.count("Plan") == 1
 
 
+def test_old_approval_never_approves_a_newer_fix(service, models):
+    models.fix_works = False
+    rev = login(service, "rev")
+    scan = start(service, rev)
+    work()
+    decide(service, rev, scan)
+    work()
+    second = read(service, rev, scan)
+    assert second["status"] == "waiting_for_decision"
+    assert second["report"]["attempt"] == 2 and len(second["report"]["history"]) == 1
+    assert "approved" not in second["report"]
+
+    queue.send(uuid.UUID(scan), "approve", 1)  # SQS delivers the first approval again.
+    work()
+    assert read(service, rev, scan)["report"]["attempt"] == 2
+    assert decide(service, rev, scan, attempt=1).status_code == 409  # An old browser page.
+    models.fix_works = True
+    assert decide(service, rev, scan, attempt=2).status_code == 202
+    work()
+    assert read(service, rev, scan)["status"] == "finished"
+
+
 def test_failed_scan_is_retried_then_goes_to_the_dead_letter_queue(service, models):
     rev = login(service, "rev")
     scan = start(service, rev)
@@ -286,3 +311,30 @@ def test_migrations_match_the_models(service):
             "include_object": lambda _o, name, kind, *_: not (
                 kind == "table" and name.startswith("checkpoint"))})
         assert compare_metadata(context, Base.metadata) == []
+
+
+def test_web_page_and_current_user(service):
+    page = service.get("/")
+    assert page.status_code == 200 and "AgentCrash" in page.text
+    assert "default-src 'self'" in page.headers["Content-Security-Policy"]
+    assert service.get("/me").status_code == 401
+    assert service.get("/me", headers=login(service, "asha")).json() == {
+        "username": "asha", "role": "member"}
+
+
+def test_web_form_offers_exactly_the_known_bots():
+    page = (Path(__file__).parents[1] / "web/index.html").read_text("utf-8")
+    assert set(re.findall(r'<option value="([^"]+)"', page)) == set(BOTS)
+
+
+def test_sign_in_is_limited_after_wrong_passwords(service):
+    def attempt(name, password):
+        return service.post("/auth/token", data={"username": name, "password": password})
+
+    for _ in range(4):
+        assert attempt("asha", "wrong").status_code == 401
+    assert attempt("asha", PASSWORD).status_code == 200  # A success clears the count.
+    for _ in range(5):
+        assert attempt("asha", "wrong").status_code == 401
+    assert attempt("asha", PASSWORD).status_code == 429
+    assert attempt("ben", PASSWORD).status_code == 200

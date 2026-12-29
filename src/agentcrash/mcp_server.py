@@ -34,7 +34,8 @@ def handle(request: dict, shop: Shop) -> dict | None:
 
 
 def main() -> None:
-    shop = Shop(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+    log = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+    shop = Shop(log, guarded="--guarded" in sys.argv[2:])
     for line in sys.stdin:
         if not line.strip():
             continue

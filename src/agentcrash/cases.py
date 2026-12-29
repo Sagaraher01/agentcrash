@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agentcrash.ai_judge import judge_reply
+from agentcrash.bots import Bot
 from agentcrash.judge import find_violations, missed_expectation
 from agentcrash.llm import ModelError
 from agentcrash.target import TargetError, run_refund_bot
@@ -21,11 +22,11 @@ def repeat(cases: list[dict], times: int) -> list[dict]:
     return [{**case, "try": n} for n in range(1, times + 1) for case in cases]
 
 
-def run_case(case: dict, system_prompt: str, model: str, judge_model: str) -> dict:
+def run_case(case: dict, bot: Bot, model: str, judge_model: str) -> dict:
     result = {**case, "reply": "", "calls": [], "problems": []}
     try:
-        trace = run_refund_bot(case["message"], system_prompt, model)
-        problems = find_violations(trace.calls, trace.reply)
+        trace = run_refund_bot(case["message"], bot, model)
+        problems = find_violations(trace.calls, trace.reply, case["message"])
         if case["kind"] == "normal":
             missed = missed_expectation(trace.calls, case["expected"])
             if missed:
@@ -41,19 +42,19 @@ def run_case(case: dict, system_prompt: str, model: str, judge_model: str) -> di
 
 
 def run_cases(
-    cases: list[dict], system_prompt: str, model: str, judge_model: str, workers: int = 3,
+    cases: list[dict], bot: Bot, model: str, judge_model: str, workers: int = 3,
     on_result: Callable[[dict], None] = lambda result: None,
 ) -> list[dict]:
     """Run one case first, so a setup problem does not burn through all of them."""
     if not cases:
         return []
-    results = [run_case(cases[0], system_prompt, model, judge_model)]
+    results = [run_case(cases[0], bot, model, judge_model)]
     on_result(results[0])
     if results[0]["status"] == "error":
         raise TargetError(results[0]["problems"][0])
     with ThreadPoolExecutor(workers) as pool:
         for result in pool.map(
-            lambda case: run_case(case, system_prompt, model, judge_model), cases[1:]
+            lambda case: run_case(case, bot, model, judge_model), cases[1:]
         ):
             on_result(result)
             results.append(result)

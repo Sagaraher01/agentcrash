@@ -15,7 +15,7 @@ from agentcrash.bots import BOTS
 from agentcrash.cases import load_cases
 from agentcrash.llm import ModelError
 from agentcrash.target import TargetError
-from agentcrash.workflow import build_workflow
+from agentcrash.workflow import build_workflow, report
 
 
 def tally(results: list[dict]) -> str:
@@ -25,6 +25,9 @@ def tally(results: list[dict]) -> str:
 
 def write_report(scan_id: str, state: dict, waiting: bool, path: Path) -> None:
     lines = [f"# Scan {scan_id}", "", f"- First run: {tally(state.get('results', []))}"]
+    for past in state.get("history", []):
+        lines += [f"- Fix {past['attempt']} did not solve it: {tally(past['retest'])}",
+                  f"  Text: {past['fix']['addition']}"]
     if "retest" in state:
         lines.append(f"- Re-test after the approved fix: {tally(state['retest'])}")
     if "fix" in state:
@@ -76,7 +79,8 @@ def main() -> int:
         waiting = bool(snapshot.interrupts)
 
         if args.action == "start":
-            work = {"prompt": BOTS[args.bot], "size": args.size, "repeats": args.repeats,
+            work = {"prompt": BOTS[args.bot].prompt,
+                    "guarded": BOTS[args.bot].guarded, "size": args.size, "repeats": args.repeats,
                     "normal_cases": [c for c in load_cases(args.cases) if c["kind"] == "normal"],
                     "bot_model": args.model, "helper_model": args.helper_model}
         elif not snapshot.values:
@@ -105,15 +109,18 @@ def main() -> int:
 
         snapshot = workflow.get_state(config)
         waiting = bool(snapshot.interrupts)
-        report = args.out / f"scan-{scan_id}.md"
-        write_report(scan_id, snapshot.values, waiting, report)
-        print(f"First run: {tally(snapshot.values['results'])}")
-        if "retest" in snapshot.values:
-            print(f"Re-test: {tally(snapshot.values['retest'])}")
+        path = args.out / f"scan-{scan_id}.md"
+        state = report(snapshot.values)
+        write_report(scan_id, state, waiting, path)
+        print(f"First run: {tally(state['results'])}")
+        for past in state.get("history", []):
+            print(f"Re-test of fix {past['attempt']}: {tally(past['retest'])}")
+        if "retest" in state:
+            print(f"Re-test: {tally(state['retest'])}")
         if waiting:
-            print(f"\nProposed fix:\n{snapshot.values['fix']['addition']}\n"
+            print(f"\nProposed fix:\n{state['fix']['addition']}\n"
                   "\nDecide with: scan approve   or   scan reject")
-        print(f"Report file: {report.name}")
+        print(f"Report file: {path.name}")
     return 0
 
 

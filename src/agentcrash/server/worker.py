@@ -25,10 +25,9 @@ from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_engine, new_session
 from agentcrash.server.models import Scan, Status
 from agentcrash.target import TargetError
-from agentcrash.workflow import build_workflow
+from agentcrash.workflow import build_workflow, report
 
 log = logging.getLogger("agentcrash.worker")
-REPORT_KEYS = ("tests", "results", "fix", "approved", "retest")
 
 
 @contextmanager
@@ -73,22 +72,30 @@ def save(scan_id: uuid.UUID, **changes) -> None:
         session.commit()
 
 
-def next_input(scan: Scan, action: str, snapshot) -> tuple[bool, dict | Command | None]:
+def next_input(
+    scan: Scan, action: str, attempt: int, snapshot
+) -> tuple[bool, dict | Command | None]:
     """Decide from the saved state what is left: (is there work, input for the workflow)."""
     if not snapshot.values:
         settings = get_settings()
         cases = [c for c in load_cases(settings.case_file) if c["kind"] == "normal"]
-        return True, {"prompt": BOTS[scan.bot], "size": scan.size, "repeats": scan.repeats,
+        return True, {"prompt": BOTS[scan.bot].prompt,
+                      "guarded": BOTS[scan.bot].guarded, "size": scan.size, "repeats": scan.repeats,
                       "normal_cases": cases, "bot_model": settings.bot_model,
                       "helper_model": settings.helper_model}
     if snapshot.interrupts:
-        if action in ("approve", "reject"):
+        # A repeated message, or one about an earlier fix, must not decide anything.
+        if action in ("approve", "reject") and attempt == snapshot.values["attempt"]:
             return True, Command(resume=action == "approve")
-        return False, None  # A repeated "start" message must not decide anything.
+        return False, None
     return bool(snapshot.next), None  # Continue after a crash, or nothing left.
 
 
-def run_scan(scan_id: uuid.UUID, action: str) -> None:
+def read_report(workflow, config: dict) -> dict:
+    return report(workflow.get_state(config).values)
+
+
+def run_scan(scan_id: uuid.UUID, action: str, attempt: int) -> None:
     with new_session() as session:
         scan = session.get(Scan, scan_id)
     if scan is None:
@@ -97,15 +104,16 @@ def run_scan(scan_id: uuid.UUID, action: str) -> None:
     with PostgresSaver.from_conn_string(get_settings().database_url) as saver:
         workflow = build_workflow(saver)
         config = {"configurable": {"thread_id": str(scan_id)}}
-        work, value = next_input(scan, action, workflow.get_state(config))
+        work, value = next_input(scan, action, attempt, workflow.get_state(config))
         if work:
             save(scan_id, status=Status.RUNNING, error=None)
             for step in workflow.stream(value, config, stream_mode="updates"):
                 log.info("scan %s finished %s", scan_id, ", ".join(step))
+                save(scan_id, report=read_report(workflow, config))  # Shows progress.
         snapshot = workflow.get_state(config)
         save(scan_id, error=None,
              status=Status.WAITING if snapshot.interrupts else Status.FINISHED,
-             report={k: snapshot.values[k] for k in REPORT_KEYS if k in snapshot.values})
+             report=read_report(workflow, config))
 
 
 def handle(message: dict) -> None:
@@ -118,7 +126,7 @@ def handle(message: dict) -> None:
             return  # Not deleted: SQS offers it again later.
         try:
             with keep_message(message):
-                run_scan(scan_id, action)
+                run_scan(scan_id, action, body.get("attempt", 0))
         except Exception as error:
             log.exception("scan %s failed on try %s", scan_id, tries)
             last = tries >= get_settings().max_deliveries

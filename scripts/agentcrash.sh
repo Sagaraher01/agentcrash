@@ -13,6 +13,7 @@ esac
 folder=$1
 shift
 mkdir -p "$root/results/$folder"
+mkdir -p "$root/wheels"
 docker build -t agentcrash-dev -f "$root/docker/dev.Dockerfile" "$root"
 docker run --rm \
   -v "$root:/app:ro" \

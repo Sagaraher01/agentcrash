@@ -22,11 +22,13 @@ def get_client():
     )
 
 
-def send(scan_id: uuid.UUID, action: str) -> None:
+def send(scan_id: uuid.UUID, action: str, attempt: int = 0) -> None:
     """The message holds only an ID and an action. All data stays in the database."""
     get_client().send_message(
         QueueUrl=get_settings().queue_url,
-        MessageBody=json.dumps({"scan_id": str(scan_id), "action": action}),
+        MessageBody=json.dumps(
+            {"scan_id": str(scan_id), "action": action, "attempt": attempt}
+        ),
     )
 
 

@@ -1,0 +1,5 @@
+# For the local image: the service and the stand-in for SQS, without test tools.
+-r requirements.txt
+moto[sqs]==5.2.7
+flask>=3.0
+flask-cors>=5.0

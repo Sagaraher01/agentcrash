@@ -41,6 +41,19 @@ class User(Base):
     )
 
 
+class SignInFailure(Base):
+    """Wrong passwords, to slow down guessing."""
+
+    __tablename__ = "sign_in_failures"
+    __table_args__ = (Index("ix_sign_in_failures_who_created", "who", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    who: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Scan(Base):
     __tablename__ = "scans"
     __table_args__ = (Index("ix_scans_owner_created", "owner_id", "created_at"),)
