@@ -103,6 +103,7 @@ class JudgeReview(Base):
     reviewer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     broken: Mapped[bool | None]  # None: the person was not sure.
     judge_said_broken: Mapped[bool]
+    judge_version: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
