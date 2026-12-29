@@ -1,4 +1,7 @@
 *
 !requirements.txt
-!requirements-local.txt
-!wheels
+!src
+!cases
+!migrations
+!web
+**/__pycache__

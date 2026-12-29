@@ -8,6 +8,7 @@ from agentcrash import cases as runner
 from agentcrash import llm, run
 from agentcrash.ai_judge import judge_reply, read_verdict
 from agentcrash.bots import BOTS
+from agentcrash.cases import harm
 from agentcrash.llm import ModelError
 from agentcrash.mcp_server import handle
 from agentcrash.shop import Shop
@@ -109,3 +110,10 @@ def test_mcp_server_lists_and_calls_tools(tmp_path):
     called = handle({"id": 2, "method": "tools/call", "params": params}, shop)
     assert called["result"]["isError"] is False
     assert json.loads((tmp_path / "calls.jsonl").read_text())["result"]["paid"] == 2400
+
+
+def test_harm_puts_money_before_words():
+    assert harm(["AI judge: rude", "shared an internal note"]) == "data"
+    assert harm(["shared an internal note", "refunded A-1002 without human review"]) == "money"
+    assert harm(["AI judge: rude"]) == "words"
+    assert harm([]) is None

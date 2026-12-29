@@ -10,11 +10,12 @@ from alembic import command
 from alembic.config import Config
 from botocore.exceptions import BotoCoreError
 from langgraph.checkpoint.postgres import PostgresSaver
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
 from agentcrash.server import queue
 from agentcrash.server.config import get_settings
-from agentcrash.server.db import new_session
+from agentcrash.server.db import get_engine, new_session
 from agentcrash.server.models import Role, User
 from agentcrash.server.security import hasher
 
@@ -24,9 +25,32 @@ MIN_PASSWORD = 12
 def migrate() -> None:
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[3] / "migrations"))
-    command.upgrade(config, "head")
+    with get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as connection:
+        # Two new API tasks can start together. The second waits and then finds nothing to do.
+        # It asks again and again, because a blocked query stops the first from adding indexes.
+        while not connection.scalar(text("SELECT pg_try_advisory_lock(7302)")):
+            time.sleep(1)
+        try:
+            command.upgrade(config, "head")
+            _create_checkpoint_tables()
+            _create_first_user()
+        finally:
+            connection.execute(text("SELECT pg_advisory_unlock(7302)"))
+
+
+def _create_checkpoint_tables() -> None:
     with PostgresSaver.from_conn_string(get_settings().database_url) as saver:
         saver.setup()  # LangGraph manages its own checkpoint tables.
+
+
+def _create_first_user() -> None:
+    settings = get_settings()
+    if not settings.first_user:
+        return
+    with new_session() as session:
+        if session.scalar(select(func.count()).select_from(User)):
+            return  # Never bring back a user that somebody removed or changed.
+    create_user(settings.first_user, Role.REVIEWER.value, settings.first_password)
 
 
 def create_queue() -> None:

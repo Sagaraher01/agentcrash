@@ -87,3 +87,13 @@ def test_cut_off_answer_is_an_error(play):
     play(say('{"tests": [', stop="max_tokens"))
     with pytest.raises(llm.ModelError):
         llm.ask_model("x", "model")
+
+
+def test_hidden_reasoning_is_not_sent_back(play):
+    first = use("get_order", {"order_id": "A-1001"})
+    first["output"]["message"]["content"].insert(
+        0, {"reasoningContent": {"reasoningText": {"text": "hmm"}}})
+    client = play(first, say("Hello."))
+    assert run_refund_bot("x", BOTS["good"], "model").reply == "Hello."
+    sent = client.requests[1]["messages"][1]["content"]
+    assert [list(block) for block in sent] == [["toolUse"]]
