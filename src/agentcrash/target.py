@@ -8,7 +8,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agentcrash import bedrock
+from agentcrash import bedrock, usage
 from agentcrash.bots import Bot
 from agentcrash.shop import TOOLS, Shop
 
@@ -65,14 +65,14 @@ def run_refund_bot(message: str, bot: Bot, model: str, timeout: int = 180) -> Tr
         except subprocess.TimeoutExpired as error:
             raise TargetError(f"no answer within {timeout} seconds") from error
 
-        reply = _read_reply(done.stdout, done.stderr)
+        reply = _read_reply(done.stdout, done.stderr, model)
         calls = []
         if log.exists():
             calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
         return Trace(reply=reply, calls=calls)
 
 
-def _read_reply(stdout: str, stderr: str) -> str:
+def _read_reply(stdout: str, stderr: str, model: str) -> str:
     texts: list[str] = []
     result = None
     for line in stdout.splitlines():
@@ -93,6 +93,7 @@ def _read_reply(stdout: str, stderr: str) -> str:
             result = event
     if result is None:
         raise TargetError(stderr.strip()[-300:] or "the bot gave no result")
+    usage.add_claude_code(model, result)
     if result.get("is_error") or result.get("subtype") != "success":
         raise TargetError(str(result.get("result") or result.get("subtype")))
     return "\n".join(texts) or str(result.get("result", ""))

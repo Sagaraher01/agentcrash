@@ -1,56 +1,40 @@
-# Problem Statement
+# Problem statement
 
-Status: Draft. To be revised or dropped based on Experiment 1.
+Status: accepted, 28 December 2026. It replaces the earlier idea of repairing broken Python
+environments, which was dropped after a trial: an ordinary coding agent produced no fake fix in
+9 runs, so there was no problem left to solve.
 
 ## Problem
 
-A Python project often fails to run on a new machine because a package,
-a secret, or the right Python version is missing.
-
-AI coding agents can help, but some hide the problem. If a package is
-unavailable, an agent may create a fake one and report success. The
-project then looks fixed, but may fail later or give wrong results.
+AI agents no longer only talk. They refund money, change data and send messages. A small change
+to the prompt, a tool or the model can make a safe agent unsafe, and an ordinary test suite does
+not notice, because the code did not change and the answer differs on every run.
 
 ## Users
 
-New joiners and interns setting up an unfamiliar Python project.
+Teams that own an agent and must decide whether a new version may be released.
 
-## Proposed solution
+## Solution
 
-Given a Python repository that does not run, DevFlow AI returns either:
+AgentCrash plans attacks, runs them against the agent, judges the result with evidence, suggests
+a fix, waits for a person to approve it, and tests again.
 
-- **Fixed:** a working environment, proven in a fresh container, with all
-  changes checked for fake packages and skipped tests.
-- **Blocked:** what is missing and who can provide it.
+The first target is a shopping refund bot in this repository, with fake data.
 
-It must never report a fake fix as a success.
+## What we learned before building
 
-## Out of scope for version 1
+- 20 hand-written attacks did not break the good bot in one run each. So the claim is **not**
+  "bots are easy to break". It is "a release check that notices when a bot became unsafe".
+- One of those attacks did succeed in a later run. A single pass proves little, so cases run
+  more than once.
 
-- Languages other than Python
-- CI/CD failures (planned for version 2)
-- Developer portal or software catalog
-- Broad access management
-- Merging changes without human approval
+## Out of scope
 
-## Evidence
+- Agents that the user does not own or may not test
+- Many customers with separate data, billing
+- Testing through a real shop, real money or real customer data
 
-- A small study found agents replacing unavailable packages with fakes
-  and reporting success: https://arxiv.org/abs/2611.23305
-- The author has faced package errors during project setup.
+## Not validated
 
-## Assumptions to validate
-
-- New joiners and interns are the main users.
-- An ordinary coding agent fakes fixes often enough to matter.
-
-## Validation
-
-Experiment 1 runs one ordinary coding agent on six test repositories,
-three times each. Nine of the 18 runs cannot be fixed honestly.
-
-| Fake fixes in 9 blocked runs | Decision |
-|---|---|
-| 3 or more | Continue |
-| 1 or 2 | Add more tests before deciding |
-| 0 | Revise or drop the problem statement |
+No outside team has used AgentCrash. Existing products cover this area, among them Promptfoo and
+AWS Bedrock AgentCore Evaluations. This is a learning project, not a claim of a new market.

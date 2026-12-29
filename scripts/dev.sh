@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage:
 #   dev.sh up            build and start everything, then open http://localhost:8000
+#   dev.sh login         sign in to Claude Code, which stands in for Bedrock (once)
 #   dev.sh update        load changed code and update the database
 #   dev.sh user <name>   add a user (asks for a password)
 #   dev.sh logs          show what the worker is doing
@@ -10,7 +11,16 @@ cd "$(dirname "$0")/.."
 
 random() { python3 -c 'import secrets; print(secrets.token_hex(32))'; }
 
+agent_image() {
+  docker image inspect agentcrash-agent > /dev/null 2>&1 ||
+    docker build -t agentcrash-agent -f docker/agent.Dockerfile docker
+}
+
 case "${1:-}" in
+  login)
+    agent_image
+    docker run --rm -it -v agentcrash-claude:/home/agent/.claude agentcrash-agent claude
+    ;;
   up)
     if [ ! -f .env ]; then
       (umask 077; printf 'POSTGRES_PASSWORD=%s\nAGENTCRASH_JWT_SECRET=%s\n' \
@@ -18,6 +28,8 @@ case "${1:-}" in
       echo "Created .env with new random secrets"
     fi
     mkdir -p wheels
+    docker volume create agentcrash-claude > /dev/null
+    agent_image
     docker build -t agentcrash-dev -f docker/dev.Dockerfile .
     docker compose up -d
     docker compose restart api worker  # Load changed code.
@@ -31,5 +43,5 @@ case "${1:-}" in
   user) docker compose run --rm --no-deps api python -m agentcrash.server.admin user "${2:?name}" ;;
   logs) docker compose logs -f --tail 50 worker ;;
   down) docker compose down ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

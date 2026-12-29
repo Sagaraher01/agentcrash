@@ -1,6 +1,5 @@
 # Local image for the CLI, API, worker and the stand-in for SQS.
-# It extends the Claude Code image from experiments/experiment-1.
-FROM devflow-agent
+FROM agentcrash-agent
 USER root
 COPY requirements.txt requirements-local.txt /tmp/
 # Packages in the wheels folder are used without the internet. Without them, pip downloads

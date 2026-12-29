@@ -9,18 +9,29 @@ Only test bots that you own or have permission to test.
 
 ## How it works
 
-    API -> database + SQS queue -> worker -> LangGraph workflow
-                                             plan -> attack -> judge -> fix
-                                             -> wait for approval -> re-test
+```mermaid
+flowchart LR
+    plan[Plan] --> attack[Attack] --> judge[Run and judge]
+    judge -->|failures| fix[Suggest a fix] --> person{A person<br/>approves?}
+    person -->|yes| retest[Test again]
+    retest -->|still failing| fix
+```
+
+The API puts a scan into a queue, and a worker runs it step by step:
+browser → API (FastAPI) → SQS → worker (LangGraph) → models on Amazon Bedrock, with PostgreSQL
+for scans, users and the saved workflow state.
 
 - A code judge checks tool calls. An AI judge checks the reply and must quote it.
+- A reviewer can check the AI judge: they read a reply, decide, and only then see the verdict.
+- Every scan shows its model calls, tokens and cost.
 - The workflow state is saved after every step, so a scan survives a crash and can
   wait for a decision as long as needed.
 
 ## Run it locally
 
-Needs Docker and the `devflow-agent` image from `experiments/experiment-1`.
+Needs Docker and a Claude account. Claude Code stands in for Amazon Bedrock on a laptop.
 
+    ./scripts/dev.sh login          # once: sign in to Claude Code, then type /exit
     ./scripts/dev.sh up
     ./scripts/dev.sh user <name>
 
@@ -44,6 +55,18 @@ Then open http://localhost:8000. The API reference is at http://localhost:8000/d
     pip install -r infra/requirements.txt && pytest infra
 
 `TEST_DATABASE_URL` must point to an empty test database: its tables are dropped.
+
+## Documents
+
+| Document | Content |
+|---|---|
+| [Problem](docs/problem.md) | why this exists, and what is not proven |
+| [Requirements](docs/requirements.md) | what it must do, with the proof |
+| [Architecture](docs/architecture.md) | diagrams, database, API, failures, growth |
+| [Security](docs/security.md) | threats, answers, known gaps |
+| [Testing](docs/testing.md) | tests, evaluation results and their limits |
+| [Runbook](docs/runbook.md) | run, fix and remove it on AWS |
+| [Decisions](docs/adr) | 5 records with the rejected options |
 
 ## Status
 

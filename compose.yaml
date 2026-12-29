@@ -58,5 +58,5 @@ services:
 volumes:
   db:
   claude:
-    name: devflow-claude
+    name: agentcrash-claude
     external: true

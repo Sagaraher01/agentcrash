@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from agentcrash.bots import BOTS
-from agentcrash.server import queue
+from agentcrash.server import queue, reviews
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_session
 from agentcrash.server.models import ACTIVE, AuditEvent, Role, Scan, SignInFailure, Status, User
@@ -212,5 +212,6 @@ def decide(scan_id: uuid.UUID, body: Decision, user: Reviewer, session: Db) -> S
     return ScanSummary.model_validate(scan)
 
 
+app.include_router(reviews.router)
 # Last, so that it does not hide the API paths above.
 app.mount("/", StaticFiles(directory=Path(__file__).parents[3] / "web", html=True), name="web")

@@ -8,6 +8,8 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+from agentcrash import usage
+
 MAX_TURNS = 8  # A bot that keeps calling tools must stop and must not keep costing money.
 MAX_TOKENS = 4000  # Reasoning models spend part of this before they answer.
 
@@ -27,7 +29,7 @@ def get_client():
 
 def _converse(**request) -> dict:
     try:
-        return get_client().converse(
+        answer = get_client().converse(
             inferenceConfig={"maxTokens": MAX_TOKENS, "temperature": 0.3}, **request
         )
     except ClientError as error:
@@ -35,6 +37,9 @@ def _converse(**request) -> dict:
         raise BedrockError(f"Bedrock refused the call: {error.response['Error']['Code']}") from error
     except BotoCoreError as error:
         raise BedrockError("Bedrock could not be reached") from error
+    tokens = answer["usage"]
+    usage.add(request["modelId"], tokens["inputTokens"], tokens["outputTokens"])
+    return answer
 
 
 def _text(message: dict) -> str:

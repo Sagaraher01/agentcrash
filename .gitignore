@@ -223,3 +223,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# AgentCrash: local results and downloaded packages
+results/
+wheels/

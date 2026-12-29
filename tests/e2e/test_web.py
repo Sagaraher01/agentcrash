@@ -115,3 +115,15 @@ def test_reject_does_not_test_the_fix(page):
     decide(page, "reject")
     expect(page.locator("text=The fix was rejected")).to_be_visible()
     expect(page.locator("text=After the fix")).to_have_count(0)
+
+
+def test_reviewer_checks_the_judge(page):
+    start(page)
+    expect(page.locator("blockquote")).to_be_visible()
+    expect(page.locator("text=at list price")).to_be_visible()
+    page.click("#judge-link")
+    expect(page.locator("text=The judge found no problem")).to_have_count(0)
+    page.click("button[value=no]")
+    expect(page.locator("#verdict")).to_contain_text("The judge found no problem. You agree.")
+    page.click("text=Next reply")
+    expect(page.locator("text=0 of 1 wrong")).to_be_visible()

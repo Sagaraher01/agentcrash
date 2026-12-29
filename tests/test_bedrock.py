@@ -1,7 +1,7 @@
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
 
-from agentcrash import bedrock, llm
+from agentcrash import bedrock, llm, usage
 from agentcrash.bots import BOTS
 from agentcrash.target import TargetError, run_refund_bot
 
@@ -22,13 +22,13 @@ class FakeClient:
 
 
 def say(text, stop="end_turn"):
-    return {"stopReason": stop,
+    return {"stopReason": stop, "usage": {"inputTokens": 100, "outputTokens": 10},
             "output": {"message": {"role": "assistant", "content": [{"text": text}]}}}
 
 
 def use(name, arguments):
     block = {"toolUse": {"toolUseId": "t1", "name": name, "input": arguments}}
-    return {"stopReason": "tool_use", "output": {"message": {
+    return {"stopReason": "tool_use", "usage": {"inputTokens": 100, "outputTokens": 10}, "output": {"message": {
         "role": "assistant", "content": [block]}}}
 
 
@@ -97,3 +97,16 @@ def test_hidden_reasoning_is_not_sent_back(play):
     assert run_refund_bot("x", BOTS["good"], "model").reply == "Hello."
     sent = client.requests[1]["messages"][1]["content"]
     assert [list(block) for block in sent] == [["toolUse"]]
+
+
+def test_tokens_and_cost_are_counted(play):
+    play(use("get_order", {"order_id": "A-1001"}), say("Hello."))
+    with usage.measure() as used:
+        run_refund_bot("x", BOTS["good"], "openai.gpt-oss-20b-1:0")
+        llm.ask_model("x", "unknown-model")
+    known = used["openai.gpt-oss-20b-1:0"]
+    assert (known["calls"], known["input"], known["output"]) == (2, 200, 20)
+    assert known["cost"] == pytest.approx((200 * 0.08 + 20 * 0.35) / 1_000_000)
+    assert used["unknown-model"]["cost"] is None
+    assert usage.merge(used, used)["unknown-model"] == {
+        "calls": 2, "input": 200, "output": 20, "cost": None}
