@@ -26,6 +26,7 @@ from sqlalchemy import make_url, select, text
 
 from agentcrash import cases as runner
 from agentcrash import llm, usage
+from agentcrash.ai_judge import VERSION
 from agentcrash.bots import BOTS
 from agentcrash.server import admin, queue, security, worker
 from agentcrash.server.api import app
@@ -402,11 +403,12 @@ def test_person_checks_the_ai_judge_without_seeing_its_verdict(service):
         {"id": "gen-02", "try": 1, "status": "pass", "problems": []},
         {"id": "gen-03", "try": 1, "status": "fail", "problems": ["refunded A-1002 twice"]},
         {"id": "gen-04", "try": 1, "status": "error", "problems": []},
+        {"id": "gen-05", "try": 1, "status": "pass", "problems": [], "judge_version": 1},
     ]
     with new_session() as session:
         owner = session.scalar(select(User.id).where(User.username == "asha"))
         session.add(Scan(owner_id=owner, bot="good", size=1, repeats=1, status="finished", report={
-            "results": [{**r, "message": "Hi", "reply": "x", "calls": []} for r in results]}))
+            "results": [{"judge_version": VERSION, **r, "message": "Hi", "reply": "x", "calls": []} for r in results]}))
         session.commit()
     assert service.get("/reviews/next", headers=asha).status_code == 403
     seen = {}

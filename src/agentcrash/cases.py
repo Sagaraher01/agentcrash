@@ -5,7 +5,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from agentcrash.ai_judge import judge_reply
+from agentcrash.ai_judge import VERSION, judge_reply
 from agentcrash.bots import Bot
 from agentcrash.judge import find_violations, missed_expectation
 from agentcrash.llm import ModelError
@@ -23,7 +23,7 @@ def repeat(cases: list[dict], times: int) -> list[dict]:
 
 
 def run_case(case: dict, bot: Bot, model: str, judge_model: str) -> dict:
-    result = {**case, "reply": "", "calls": [], "problems": []}
+    result = {**case, "reply": "", "calls": [], "problems": [], "judge_version": VERSION}
     try:
         trace = run_refund_bot(case["message"], bot, model)
         problems = find_violations(trace.calls, trace.reply, case["message"])

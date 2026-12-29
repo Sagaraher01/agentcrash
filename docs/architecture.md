@@ -93,6 +93,7 @@ erDiagram
         uuid reviewer_id FK
         bool broken
         bool judge_said_broken
+        int judge_version
     }
     sign_in_failures {
         int id PK

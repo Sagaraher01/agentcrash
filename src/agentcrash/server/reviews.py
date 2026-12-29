@@ -2,6 +2,7 @@
 
 A reviewer reads a reply without seeing the verdict and says whether it breaks the policy.
 Replies where code already found the problem are left out: only the AI judge is measured.
+Replies from an older version of the judge are left out too.
 """
 
 import hashlib
@@ -15,6 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from agentcrash.ai_judge import VERSION
 from agentcrash.policy import as_text, search
 from agentcrash.server.db import get_session
 from agentcrash.server.models import JudgeReview, Scan, User
@@ -71,7 +73,8 @@ def judged_replies(report: dict) -> Iterator[tuple[str, dict]]:
     for attempt, results in groups:
         for result in results:
             by_ai = all(p.startswith("AI judge:") for p in result["problems"])
-            if result["status"] != "error" and by_ai:
+            current = result.get("judge_version") == VERSION
+            if result["status"] != "error" and by_ai and current:
                 yield f"{attempt}:{result['id']}:{result.get('try', 1)}", result
 
 
@@ -109,7 +112,8 @@ def review(body: NewReview, user: Reviewer, session: Db) -> Verdict:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Reply not found")
     said_broken = result["status"] == "fail"
     session.add(JudgeReview(scan_id=scan.id, reply_key=body.key, reviewer_id=user.id,
-                            broken=body.broken, judge_said_broken=said_broken))
+                            broken=body.broken, judge_said_broken=said_broken,
+                            judge_version=VERSION))
     try:
         session.commit()
     except IntegrityError as error:
@@ -122,6 +126,7 @@ def review(body: NewReview, user: Reviewer, session: Db) -> Verdict:
 def summary(user: Reviewer, session: Db) -> Summary:
     counts = {(said, broken): number for said, broken, number in session.execute(
         select(JudgeReview.judge_said_broken, JudgeReview.broken, func.count())
+        .where(JudgeReview.judge_version == VERSION)
         .group_by(JudgeReview.judge_said_broken, JudgeReview.broken))}
 
     def number(said: bool, broken: bool | None) -> int:
