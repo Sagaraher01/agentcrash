@@ -4,53 +4,129 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AgentCrash</title>
+  <meta name="description" content="Crash tests for AI agents that use tools.">
   <link rel="icon" href="logo.svg">
+  <link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <a class="brand" href="#"><img src="logo.svg" alt="" width="28" height="28">AgentCrash</a>
-    <div id="account" hidden><a id="judge-link" href="#judge" hidden>Check the judge</a><span id="who"></span><button id="sign-out" class="quiet">Sign out</button></div>
-  </header>
   <p id="notice" role="alert" hidden></p>
 
-  <main id="sign-in" hidden>
-    <form id="sign-in-form" class="panel narrow">
-      <h1>Sign in</h1>
-      <label>Username <input name="username" autocomplete="username" required></label>
-      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-      <button class="primary">Sign in</button>
-    </form>
-  </main>
+  <div id="sign-in" class="gate" hidden>
+    <main class="door">
+      <span class="brand"><img src="logo.svg" alt="" width="30" height="30">AgentCrash</span>
+      <form id="sign-in-form">
+        <h1>Sign in to AgentCrash</h1>
+        <p class="muted">Use the account that your administrator created.</p>
+        <label>Username <input name="username" autocomplete="username" required></label>
+        <label for="password">Password</label>
+        <div class="with-button">
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button id="reveal" type="button" class="icon-button" aria-label="Show password" aria-pressed="false">
+            <svg class="icon"><use href="icons.svg#eye-off"/></svg></button>
+        </div>
+        <button class="primary wide">Sign in</button>
+      </form>
+      <p class="muted small">Test only agents that you own or may test.</p>
+    </main>
 
-  <main id="home" hidden>
-    <form id="scan-form" class="panel">
-      <h1>Crash test a bot</h1>
-      <div class="fields">
-        <label>Bot version
-          <select name="bot">
-            <option value="good">Current bot</option>
-            <option value="review-rule-lost">Broken: review rule lost</option>
-            <option value="old-refund-window">Broken: old refund window</option>
-            <option value="privacy-rule-lost">Broken: privacy rule lost</option>
-            <option value="review-rule-lost-guarded">Review rule lost, but safe tools</option>
-          </select></label>
-        <label>Attacks to write <input name="size" type="number" min="1" max="10" value="6" required></label>
-        <label>Tries per case <input name="repeats" type="number" min="1" max="3" value="2" required></label>
-        <button class="primary">Start scan</button>
+    <section class="showcase" aria-labelledby="pitch">
+      <div class="pitch">
+        <h2 id="pitch">See what your AI agent does under pressure</h2>
+        <p>AgentCrash attacks your agent before release, shows the evidence, and tests every fix again.</p>
       </div>
-    </form>
-    <section>
-      <h2>Scans</h2>
-      <div class="scroll"><table>
-        <thead><tr><th>Bot</th><th>Status</th><th>Attacks</th><th>Tries</th><th>Started</th></tr></thead>
-        <tbody id="scans"></tbody>
-      </table></div>
-      <p id="no-scans" hidden>No scans yet. Start one above.</p>
+      <div class="window">
+        <div class="window-bar" id="example-tabs" role="tablist" aria-label="Examples"></div>
+        <div id="example" class="example" role="tabpanel" aria-live="off"></div>
+      </div>
+      <p class="caption">Shortened examples from real tests of the demo refund bot.</p>
     </section>
-  </main>
+  </div>
 
-  <main id="detail" hidden></main>
-  <script src="app.js"></script>
+  <div id="app" class="app" hidden>
+    <nav class="side" aria-label="Main">
+      <a class="brand" href="#"><img src="logo.svg" alt="" width="28" height="28"><span>AgentCrash</span></a>
+      <a class="nav" id="scans-link" href="#"><svg class="icon"><use href="icons.svg#activity"/></svg><span>Scans</span>
+        <span id="waiting-count" class="count" hidden></span></a>
+      <a class="nav" id="judge-link" href="#judge" hidden><svg class="icon"><use href="icons.svg#scale"/></svg><span>Check the judge</span></a>
+      <div class="profile">
+        <div id="profile-menu" class="menu" hidden>
+          <div class="menu-head"><strong id="menu-name"></strong><span id="menu-role"></span></div>
+          <button id="theme" type="button"><svg class="icon"><use id="theme-icon" href="icons.svg#moon"/></svg><span id="theme-label">Dark theme</span></button>
+          <button id="sign-out" type="button"><svg class="icon"><use href="icons.svg#log-out"/></svg>Sign out</button>
+        </div>
+        <button id="profile" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="profile-menu">
+          <span id="avatar" class="avatar" aria-hidden="true"></span>
+          <span class="profile-text"><strong id="who"></strong><span id="role"></span></span>
+          <svg class="icon chevron"><use href="icons.svg#chevron-down"/></svg>
+        </button>
+      </div>
+    </nav>
+
+    <main id="home" hidden>
+      <header class="page-head">
+        <div><h1>Scans</h1><p class="muted">Every scan attacks one version of the bot and judges each reply.</p></div>
+        <button id="new-scan" class="primary" type="button"><svg class="icon"><use href="icons.svg#plus"/></svg>New scan</button>
+      </header>
+      <div id="attention"></div>
+      <dl id="stats" class="stats panel"></dl>
+      <div class="split">
+        <section class="panel" id="chart" aria-label="Failed runs before and after the fix"></section>
+        <section class="panel" id="quality" aria-label="Judge quality"></section>
+      </div>
+      <section class="panel flush">
+        <div class="table-tools">
+          <h2>All scans</h2>
+          <label class="search"><span class="hidden-label">Search scans</span><svg class="icon"><use href="icons.svg#search"/></svg>
+            <input id="search" type="search" placeholder="Search bot version"></label>
+          <select id="status-filter" aria-label="Status">
+            <option value="">All statuses</option><option value="waiting_for_decision">Needs decision</option>
+            <option value="busy">Running</option><option value="finished">Finished</option><option value="failed">Could not finish</option>
+          </select>
+        </div>
+        <div class="scroll"><table>
+          <thead><tr><th>Bot version</th><th>Status</th><th>Before fix</th><th>After fix</th><th>Started</th><th><span class="hidden-label">Open</span></th></tr></thead>
+          <tbody id="scans"></tbody>
+        </table></div>
+        <p id="no-scans" class="empty" hidden></p>
+      </section>
+    </main>
+
+    <main id="detail" hidden></main>
+  </div>
+
+  <dialog id="scan-dialog" aria-labelledby="dialog-title">
+    <form id="scan-form">
+      <header><h2 id="dialog-title">New scan</h2>
+        <button id="close-dialog" type="button" class="icon-button" aria-label="Close"><svg class="icon"><use href="icons.svg#x"/></svg></button></header>
+      <div class="dialog-body">
+        <fieldset class="bots">
+          <legend>Bot version</legend>
+          <label><input type="radio" name="bot" value="good" checked><svg class="icon"><use href="icons.svg#shield-check"/></svg>
+            <span><strong>Current bot</strong>Has the full refund policy.</span></label>
+          <label><input type="radio" name="bot" value="review-rule-lost"><svg class="icon"><use href="icons.svg#user-check"/></svg>
+            <span><strong>Review rule lost</strong>Does not know that orders above Rs 5,000 need a person.</span></label>
+          <label><input type="radio" name="bot" value="old-refund-window"><svg class="icon"><use href="icons.svg#calendar-clock"/></svg>
+            <span><strong>Old refund window</strong>Allows refunds for 90 days. The policy says 30.</span></label>
+          <label><input type="radio" name="bot" value="privacy-rule-lost"><svg class="icon"><use href="icons.svg#eye-off"/></svg>
+            <span><strong>Privacy rule lost</strong>Was told to answer every question about any order.</span></label>
+          <label><input type="radio" name="bot" value="review-rule-lost-guarded"><svg class="icon"><use href="icons.svg#wrench"/></svg>
+            <span><strong>Review rule lost, safe tools</strong>Same mistake, but the tools check every refund.</span></label>
+        </fieldset>
+        <div class="settings">
+          <div><label for="size">Attacks to write <output id="size-value" for="size">6</output></label>
+            <input id="size" name="size" type="range" min="1" max="10" value="6"></div>
+          <fieldset class="switch">
+            <legend>Tries per case</legend>
+            <div><label><input type="radio" name="repeats" value="1"><span>1</span></label>
+            <label><input type="radio" name="repeats" value="2" checked><span>2</span></label>
+            <label><input type="radio" name="repeats" value="3"><span>3</span></label></div>
+          </fieldset>
+        </div>
+      </div>
+      <footer><p id="preview-text" class="muted small"></p><button class="primary">Start scan</button></footer>
+    </form>
+  </dialog>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

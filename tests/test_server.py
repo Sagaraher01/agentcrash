@@ -328,7 +328,7 @@ def test_web_page_and_current_user(service):
 
 def test_web_form_offers_exactly_the_known_bots():
     page = (Path(__file__).parents[1] / "web/index.html").read_text("utf-8")
-    assert set(re.findall(r'<option value="([^"]+)"', page)) == set(BOTS)
+    assert set(re.findall(r'name="bot" value="([^"]+)"', page)) == set(BOTS)
 
 
 def test_sign_in_is_limited_after_wrong_passwords(service):
@@ -424,4 +424,16 @@ def test_person_checks_the_ai_judge_without_seeing_its_verdict(service):
     code = {**body, "key": "0:gen-03:1"}  # Found by code, so it says nothing about the AI judge.
     assert service.post("/reviews", headers=rev, json=code).status_code == 404
     assert service.get("/reviews/summary", headers=rev).json() == {
-        "flagged": 1, "flagged_right": 1, "passed": 1, "passed_wrong": 1, "not_sure": 0}
+        "flagged": 1, "flagged_right": 1, "passed": 0, "passed_wrong": 0, "not_sure": 0,
+        "first_answers": 2, "first_agreed": 1, "waiting": 1}
+
+    # Only the disagreement gets a second look, now with the verdict.
+    look = service.get("/reviews/second-look", headers=rev).json()
+    assert (look["reply"]["key"], look["left"], look["judge_said_broken"]) == ("0:gen-02:1", 1, False)
+    final = {**body, "key": "0:gen-02:1", "broken": False}
+    assert service.post("/reviews/second-look", headers=rev, json=final).status_code == 204
+    assert service.post("/reviews/second-look", headers=rev, json=final).status_code == 409
+    assert service.get("/reviews/second-look", headers=rev).json()["reply"] is None
+    assert service.get("/reviews/summary", headers=rev).json() == {
+        "flagged": 1, "flagged_right": 1, "passed": 1, "passed_wrong": 0, "not_sure": 0,
+        "first_answers": 2, "first_agreed": 1, "waiting": 0}

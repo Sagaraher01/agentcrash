@@ -93,6 +93,8 @@ erDiagram
         uuid reviewer_id FK
         bool broken
         bool judge_said_broken
+        bool final_broken
+        bool settled
         int judge_version
     }
     sign_in_failures {
@@ -127,6 +129,8 @@ is unknown, the page says so and shows no total.
 | `POST /scans/{id}/decision` | reviewer | 202; 409 if this fix is not waiting any more |
 | `GET /reviews/next` | reviewer | a reply to check, without the verdict |
 | `POST /reviews` | reviewer | stores the answer and returns the verdict; 409 the second time |
+| `GET /reviews/second-look` | reviewer | a disagreement, with the judge's reason |
+| `POST /reviews/second-look` | reviewer | stores the final answer; 409 if it is already settled |
 | `GET /reviews/summary` | reviewer | how often the judge was right |
 | `GET /health` | anyone | 200 if the database answers |
 

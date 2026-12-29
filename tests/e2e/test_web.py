@@ -82,16 +82,17 @@ def page(service):
         page.goto(WEB)
         page.fill("[name=username]", "sagar")
         page.fill("[name=password]", PASSWORD)
-        page.click("#sign-in-form button")
+        page.click("#sign-in-form button.primary")
         yield page
         browser.close()
 
 
 def start(page):
-    page.select_option("[name=bot]", "review-rule-lost")
+    page.click("#new-scan")
+    page.check("[name=bot][value=review-rule-lost]")
     page.fill("[name=size]", "1")
-    page.fill("[name=repeats]", "1")
-    page.click("#scan-form button")
+    page.check("[name=repeats][value='1']", force=True)
+    page.click("#scan-form button.primary")
 
 
 def decide(page, choice, reason="I read the fix"):
@@ -110,11 +111,22 @@ def test_approve_twice_until_the_fix_works(page):
     expect(page.locator("#detail b")).to_have_count(0)  # The attack's HTML stayed plain text.
 
 
+def test_every_run_can_be_opened(page):
+    start(page)
+    failed = page.locator(".tile.fail")
+    expect(failed).to_have_count(1)
+    expect(page.locator("#inspector")).to_contain_text("Refunded Rs 4,900 for A-1002")
+    page.locator(".tile.pass").first.click()
+    expect(page.locator("#inspector")).to_contain_text("Normal request")
+    page.click("text=Only problems")
+    expect(page.locator(".tile")).to_have_count(1)
+
+
 def test_reject_does_not_test_the_fix(page):
     start(page)
     decide(page, "reject")
     expect(page.locator("text=The fix was rejected")).to_be_visible()
-    expect(page.locator("text=After the fix")).to_have_count(0)
+    expect(page.locator("#detail >> text=After the fix")).to_have_count(0)
 
 
 def test_reviewer_checks_the_judge(page):
@@ -122,8 +134,13 @@ def test_reviewer_checks_the_judge(page):
     expect(page.locator("blockquote")).to_be_visible()
     expect(page.locator("text=at list price")).to_be_visible()
     page.click("#judge-link")
-    expect(page.locator("text=The judge found no problem")).to_have_count(0)
     page.click("button[value=no]")
-    expect(page.locator("#verdict")).to_contain_text("The judge found no problem. You agree.")
+    expect(page.locator("#verdict")).to_contain_text("The judge gave the same answer.")
     page.click("text=Next reply")
     expect(page.locator("text=0 of 1 wrong")).to_be_visible()
+    page.click("button[value=yes]")
+    expect(page.locator("h1:visible")).to_have_text("Second look")
+    expect(page.locator("#verdict")).to_contain_text("The judge found no problem.")
+    page.click("button[value=no]")
+    expect(page.locator("text=0 of 2 wrong")).to_be_visible()
+    expect(page.locator("text=1 of 2 agreed")).to_be_visible()

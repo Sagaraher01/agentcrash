@@ -57,6 +57,11 @@ class Decision(BaseModel):
     reason: str = Field(min_length=5, max_length=500)
 
 
+class Score(BaseModel):
+    failed: int
+    total: int
+
+
 class ScanSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -68,6 +73,8 @@ class ScanSummary(BaseModel):
     error: str | None
     created_at: datetime
     updated_at: datetime
+    before: Score | None = Field(description="First test")
+    after: Score | None = Field(description="Test with the latest fix")
 
 
 class ScanDetail(ScanSummary):
@@ -102,6 +109,8 @@ async def security_headers(request: Request, call_next) -> Response:
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
+    # Browsers must ask before they reuse a file, so an update never mixes old and new scripts.
+    response.headers.setdefault("Cache-Control", "no-cache")
     if request.url.path not in ("/docs", "/docs/oauth2-redirect"):  # These load outside scripts.
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -54,6 +54,12 @@ class SignInFailure(Base):
     )
 
 
+def _score(results: list[dict] | None) -> dict | None:
+    if results is None:
+        return None
+    return {"failed": sum(r["status"] == "fail" for r in results), "total": len(results)}
+
+
 class Scan(Base):
     __tablename__ = "scans"
     __table_args__ = (Index("ix_scans_owner_created", "owner_id", "created_at"),)
@@ -72,6 +78,14 @@ class Scan(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def before(self) -> dict | None:
+        return _score(self.report.get("results"))
+
+    @property
+    def after(self) -> dict | None:
+        return _score(self.report.get("retest"))
 
 
 class AuditEvent(Base):
@@ -101,7 +115,9 @@ class JudgeReview(Base):
     scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scans.id"))
     reply_key: Mapped[str] = mapped_column(String(60))
     reviewer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    broken: Mapped[bool | None]  # None: the person was not sure.
+    broken: Mapped[bool | None]  # Before seeing the verdict. None: the person was not sure.
+    final_broken: Mapped[bool | None]  # After a second look, with the judge's reason.
+    settled: Mapped[bool] = mapped_column(server_default=false())
     judge_said_broken: Mapped[bool]
     judge_version: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(
