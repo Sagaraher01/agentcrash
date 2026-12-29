@@ -1,6 +1,6 @@
 // A person checks the AI judge: first blind, then with its reason if they disagree.
 
-import { $, api, el, post, submit } from "./core.js";
+import { $, api, el, icon, post, submit } from "./core.js";
 import { conversation, evidence } from "./talk.js";
 
 const GOAL = 30;
@@ -14,17 +14,14 @@ const RULES = [
 ];
 
 function summary(sum) {
-  const card = (title, part, all, word, note) => el("div", { class: "score" }, el("h2", {}, title),
-    el("p", { class: "number" }, all ? `${part} of ${all} ${word}` : "None yet"), all ? el("p", {}, note) : null);
-  const goal = el("progress", { max: GOAL, value: Math.min(sum.first_answers, GOAL), "aria-label": "Replies reviewed" });
-  return el("div", { class: "sheet" },
-    el("div", { class: "scores" },
-      card("Problems reported by the judge", sum.flagged_right, sum.flagged, "correct", "The others were false alarms."),
-      card("Replies passed by the judge", sum.passed_wrong, sum.passed, "wrong", "In these the judge missed a problem."),
-      el("div", { class: "score" }, el("h2", {}, "Your progress"),
-        el("p", { class: "number" }, `${sum.first_answers} of about ${GOAL}`), goal)),
-    el("p", { class: "use" }, `First answers that agreed with the judge: ${sum.first_agreed} of ${sum.first_answers}. `
-      + `Waiting for a second look and not counted above: ${sum.waiting}. Not sure: ${sum.not_sure}.`));
+  const stat = (title, part, all, word, note) => el("div", {}, el("dt", {}, title),
+    el("dd", {}, all ? `${part} of ${all} ${word}` : "None yet"), el("p", { class: "muted small" }, note));
+  return el("dl", { class: "stats panel" },
+    stat("Problems reported by the judge", sum.flagged_right, sum.flagged, "correct", "The rest are false alarms"),
+    stat("Replies passed by the judge", sum.passed_wrong, sum.passed, "wrong", "Problems that the judge missed"),
+    stat("Your first answers", sum.first_agreed, sum.first_answers, "agreed", `About ${GOAL} are enough for a first picture`),
+    el("div", {}, el("dt", {}, "Open"), el("dd", {}, String(sum.waiting)),
+      el("p", { class: "muted small" }, `Need a second look. Not sure: ${sum.not_sure}`)));
 }
 
 function choice(value, label, key, style) {
@@ -34,8 +31,8 @@ function choice(value, label, key, style) {
 function question(reply, second, refresh) {
   const problems = second ? second.evidence : [];
   const form = el("form", { class: "review" },
-    el("div", { class: "sheet" }, conversation(reply, problems)),
-    el("aside", { class: "sheet" },
+    el("div", { class: "panel" }, conversation(reply, problems)),
+    el("aside", { class: "panel" },
       second ? el("div", { id: "verdict" },
         el("p", {}, "Your first answer: ", el("strong", {}, ANSWERS[second.first_answer])),
         el("p", {}, el("strong", {}, second.judge_said_broken ? "The judge reported a problem." : "The judge found no problem.")),
@@ -55,7 +52,7 @@ function question(reply, second, refresh) {
     if (second) await post("/reviews/second-look", body);
     else if ((await post("/reviews", body)).agreed) {
       const next = el("button", { type: "button", class: "primary", "data-key": "enter", onclick: refresh }, "Next reply");
-      form.querySelector(".actions").replaceWith(el("div", { id: "verdict", class: "agreed" },
+      form.querySelector(".actions").replaceWith(el("div", { id: "verdict", class: "agreed" }, icon("circle-check"),
         el("p", {}, el("strong", {}, "The judge gave the same answer.")), next));
       next.focus();
       return;
@@ -70,13 +67,13 @@ export async function loadJudge(refresh) {
   const next = second.reply ? null : await api("/reviews/next");
   const reply = second.reply || next.reply;
   $("detail").replaceChildren(
-    el("h1", {}, second.reply ? "Second look" : "Check the judge"),
-    el("p", { class: "lead" }, second.reply
+    el("header", { class: "page-head" }, el("div", {}, el("h1", {}, second.reply ? "Second look" : "Check the judge"),
+    el("p", { class: "muted" }, second.reply
       ? `You and the judge disagree, or you were not sure. ${second.left} left.`
-      : "Decide for yourself first. The judge's answer appears after yours."),
+      : "Decide for yourself first. The judge's answer appears after yours."))),
+    summary(sum),
     reply ? question(reply, second.reply ? second : null, refresh)
-      : el("p", { class: "sheet" }, "No reply is waiting. Run a scan to get more."),
-    summary(sum));
+      : el("p", { class: "panel empty" }, "No reply is waiting. Run a scan to get more."));
   return false;
 }
 

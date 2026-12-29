@@ -16,10 +16,21 @@ export function el(tag, attributes = {}, ...children) {
   return node;
 }
 
+const SVG = "http://www.w3.org/2000/svg";
+export function icon(name, style = "") {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", `icon ${style}`);
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", `icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+
 let hideTimer = null;
 export function notice(message) {
   clearTimeout(hideTimer);
-  $("notice").textContent = message || "";
+  $("notice").replaceChildren(...(message ? [icon("circle-alert"), message] : []));
   $("notice").hidden = !message;
   if (message) hideTimer = setTimeout(notice, 12000);
 }
@@ -65,7 +76,7 @@ export async function submit(event, action) {
 export const BUSY = ["queued", "running"];
 const STATUS = {
   queued: ["In the queue", "busy"], running: ["Running", "busy"],
-  waiting_for_decision: ["Needs your decision", "wait"],
+  waiting_for_decision: ["Needs decision", "wait"],
   finished: ["Finished", "done"], failed: ["Could not finish", "fail"],
 };
 export const statusLabel = (status) => el("span", { class: `status ${STATUS[status][1]}` }, STATUS[status][0]);
@@ -76,3 +87,14 @@ const BOT_NAMES = {
 };
 export const botName = (bot) => BOT_NAMES[bot] || bot;
 export const count = (results, status) => results.filter((r) => r.status === status).length;
+export const percent = (score) => (score && score.total ? (100 * score.failed) / score.total : 0);
+
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+export function ago(date) {
+  const seconds = (new Date(date) - Date.now()) / 1000;
+  for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]]) {
+    if (Math.abs(seconds) >= size) return relative.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
+}
+export const exactTime = (date) => new Date(date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });

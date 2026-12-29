@@ -7,7 +7,7 @@ it, and tests again.
 The first target is a shopping refund bot in this repository, with fake data.
 Only test bots that you own or have permission to test.
 
-![Sign-in page with a replayed attack: a bot that lost a rule pays a wrong refund](docs/images/sign-in.png)
+![Sign-in page with an example of a failed test](docs/images/sign-in.png)
 
 ## How it works
 

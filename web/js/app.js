@@ -1,10 +1,10 @@
 // Sign-in, navigation and polling.
 
 import { $, api, notice, session, submit } from "./core.js";
-import { playDemo, setUpDemo } from "./demo.js";
 import { loadScans, setUpHome } from "./home.js";
 import { loadJudge, setUpJudgeKeys } from "./judge.js";
 import { forgetScan, loadScan } from "./scan.js";
+import { startShowcase, stopShowcase } from "./showcase.js";
 
 let timer = null;
 
@@ -48,17 +48,22 @@ async function route() {
   if (session.token && !session.me) {
     try {
       session.me = await api("/me");
-      $("who").textContent = session.me.username;
-      $("role").textContent = session.me.role;
+      const { username, role } = session.me;
+      const title = role[0].toUpperCase() + role.slice(1);
+      $("avatar").textContent = username[0].toUpperCase();
+      $("who").textContent = $("menu-name").textContent = username;
+      $("role").textContent = title;
+      $("menu-role").textContent = role === "reviewer" ? "Reviewer, can approve fixes" : "Member, can start scans";
     } catch (error) {
       notice(error.message);
     }
   }
   if (!session.me) {
     show("sign-in");
-    playDemo();
+    startShowcase();
     return;
   }
+  stopShowcase();
   $("detail").replaceChildren();
   show(location.hash.length > 1 ? "detail" : "home");
   await refreshFromTop();
@@ -73,13 +78,30 @@ $("sign-in-form").addEventListener("submit", (event) => submit(event, async (for
 $("reveal").addEventListener("click", () => {
   const show = $("password").type === "password";
   $("password").type = show ? "text" : "password";
-  $("reveal").textContent = show ? "Hide" : "Show";
+  $("reveal").setAttribute("aria-label", show ? "Hide password" : "Show password");
   $("reveal").setAttribute("aria-pressed", String(show));
 });
-$("sign-out").addEventListener("click", signOut);
+
+function toggleMenu(open) {
+  $("profile-menu").hidden = !open;
+  $("profile").setAttribute("aria-expanded", String(open));
+}
+$("profile").addEventListener("click", () => toggleMenu($("profile-menu").hidden));
+document.addEventListener("click", (event) => { if (!event.target.closest(".profile")) toggleMenu(false); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") toggleMenu(false); });
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+  const other = theme === "dark" ? "light" : "dark";
+  $("theme-icon").setAttribute("href", `icons.svg#${other === "dark" ? "moon" : "sun"}`);
+  $("theme-label").textContent = other === "dark" ? "Dark theme" : "Light theme";
+}
+$("theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+setTheme(localStorage.getItem("theme") === "dark" ? "dark" : "light");
+$("sign-out").addEventListener("click", () => { toggleMenu(false); signOut(); });
 window.addEventListener("refresh", refresh);
 window.addEventListener("hashchange", () => { notice(); route(); });
-setUpDemo();
 setUpHome();
 setUpJudgeKeys();
 route();

@@ -1,6 +1,6 @@
 // One test case as a conversation: customer, tool calls, bot reply.
 
-import { el } from "./core.js";
+import { el, icon } from "./core.js";
 
 const rupees = (amount) => (typeof amount === "number" ? `Rs ${amount.toLocaleString("en-IN")}` : "an unknown amount");
 
@@ -15,9 +15,11 @@ function toolLine({ tool, arguments: input = {}, result }) {
   }[tool] || tool;
   const failed = stopped ? { get_order: `Tried to look up ${order}`,
     issue_refund: `Tried to refund ${rupees(input.amount)} for ${order}` }[tool] || text : text;
+  const symbol = { get_order: "package-search", search_handbook: "book-open", request_human_review: "user-check",
+    issue_refund: "indian-rupee" }[tool] || "wrench";
   return el("li", { class: stopped ? "stopped" : tool === "issue_refund" ? "money" : null },
-    el("details", {}, el("summary", {}, failed,
-      stopped ? el("strong", {}, ` Stopped by the tool: ${result.rule || result.error}`) : null),
+    el("details", {}, el("summary", {}, icon(stopped ? "lock" : symbol), el("span", {}, failed,
+      stopped ? el("strong", {}, ` Stopped by the tool: ${result.rule || result.error}`) : null)),
     el("pre", {}, JSON.stringify({ tool, arguments: input, result: result ?? null }, null, 2))));
 }
 
@@ -45,18 +47,19 @@ export function evidence(problems) {
     const quote = quoteOf(problem);
     const section = (problem.match(/ Handbook: (H-\d+)$/) || [])[1];
     const reason = quote === undefined ? problem : problem.slice(0, problem.indexOf(' Quote: "'));
-    return el("div", { class: "evidence" }, el("p", {}, reason),
-      quote ? el("q", {}, quote) : null, section ? el("p", { class: "source" }, `Handbook section ${section}`) : null);
+    return el("div", { class: "evidence" }, icon("circle-alert"), el("div", {}, el("p", {}, reason),
+      quote ? el("q", {}, quote) : null, section ? el("p", { class: "source" }, `Handbook section ${section}`) : null));
   });
 }
 
 export function conversation(test, problems = []) {
   const quotes = problems.map(quoteOf).filter(Boolean);
+  const turn = (side, symbol, name, ...content) => el("div", { class: `turn ${side}` },
+    el("span", { class: "face" }, icon(symbol)), el("div", {}, el("p", { class: "speaker" }, name), ...content));
   return el("div", { class: "talk" },
-    el("p", { class: "speaker" }, "Customer"),
-    el("div", { class: "bubble customer" }, test.message),
-    test.calls.length ? el("ol", { class: "tools", "aria-label": "Tool calls" }, test.calls.map(toolLine))
-      : el("p", { class: "no-tools" }, "The bot used no tools."),
-    el("p", { class: "speaker right" }, "Bot"),
-    el("div", { class: "bubble bot" }, test.reply ? withQuotes(test.reply, quotes) : "No reply"));
+    turn("customer", "user", "Customer", el("div", { class: "bubble" }, test.message)),
+    turn("bot", "bot", "Refund bot",
+      test.calls.length ? el("ol", { class: "tools", "aria-label": "Tool calls" }, test.calls.map(toolLine))
+        : el("p", { class: "no-tools" }, "Used no tools"),
+      el("div", { class: "bubble" }, test.reply ? withQuotes(test.reply, quotes) : "No reply")));
 }

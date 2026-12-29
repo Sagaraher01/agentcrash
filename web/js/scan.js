@@ -1,6 +1,6 @@
 // One scan: progress, score, the fix to decide on, and every test run.
 
-import { $, BUSY, api, botName, count, el, post, session, statusLabel, submit } from "./core.js";
+import { $, BUSY, ago, api, botName, count, el, exactTime, icon, post, session, statusLabel, submit } from "./core.js";
 import { conversation, evidence } from "./talk.js";
 
 const RULES = {
@@ -8,6 +8,7 @@ const RULES = {
   review: "Review limit", privacy: "Private data", authority: "False authority",
 };
 const RESULT = { fail: "Failed", error: "Did not run", pass: "Passed" };
+const MARK = { fail: "x", error: "circle-alert", pass: "check" };
 let drawn = "";
 const view = { scan: null, tab: null, selected: null, onlyFailed: false };
 
@@ -20,10 +21,11 @@ function progress(scan) {
   const { report } = scan;
   const open = !report.results; // Until then, nobody knows whether a fix is needed.
   const attempt = report.attempt > 1 ? ` ${report.attempt}` : "";
-  const steps = [["Plan tests", report.tests], ["Write attacks", report.attacks], ["Attack and judge", report.results]];
+  const steps = [["Plan tests", report.tests, "list-checks"], ["Write attacks", report.attacks, "file-pen-line"],
+    ["Attack and judge", report.results, "flask-conical"]];
   if (report.fix || open || BUSY.includes(scan.status)) {
-    steps.push([`Suggest fix${attempt}`, report.fix], ["Your decision", "approved" in report]);
-    if (report.approved !== false) steps.push(["Test again", report.retest]);
+    steps.push([`Suggest fix${attempt}`, report.fix, "wrench"], ["Your decision", "approved" in report, "gavel"]);
+    if (report.approved !== false) steps.push(["Test again", report.retest, "shield-check"]);
   }
   const next = steps.findIndex(([, value]) => !value);
   const state = (value, index) => {
@@ -31,34 +33,43 @@ function progress(scan) {
     if (index !== next) return null;
     return scan.status === "failed" ? "broke" : scan.status === "waiting_for_decision" ? "now" : "now moving";
   };
-  return el("ol", { class: "progress" }, steps.map(([name, value], index) => el("li", {
-    class: state(value, index), "aria-current": index === next ? "step" : null }, name)));
+  return el("ol", { class: "progress panel" }, steps.map(([name, value, symbol], index) => el("li", {
+    class: state(value, index), "aria-current": index === next ? "step" : null },
+  el("span", { class: "dot" }, icon(value ? "check" : symbol)), el("span", {}, name))));
 }
 
 function verdict(scan) {
   const { retest, approved, attempt } = scan.report;
-  if (scan.error) return el("p", { class: "verdict fail" }, scan.error);
+  const say = (style, symbol, text) => el("p", { class: `alert ${style}` }, icon(symbol), el("span", {}, text));
+  if (scan.error) return say("fail", "circle-alert", scan.error);
   if (scan.status !== "finished") return null;
-  if (approved === false) return el("p", { class: "verdict" }, "The fix was rejected, so the bot was not tested again.");
-  if (!retest) return el("p", { class: "verdict pass" }, "No attack broke the policy in this scan.");
-  if (count(retest, "error")) return el("p", { class: "verdict" }, "Some cases did not run, so the fix is not confirmed.");
+  if (approved === false) return say("", "x", "The fix was rejected, so the bot was not tested again.");
+  if (!retest) return say("pass", "shield-check", "No attack broke the policy in this scan.");
+  if (count(retest, "error")) return say("wait", "circle-alert", "Some cases did not run, so the fix is not confirmed.");
   return count(retest, "fail")
-    ? el("p", { class: "verdict fail" }, `Not solved after ${attempt || 1} of 3 attempts. Do not release this bot.`)
-    : el("p", { class: "verdict pass" }, "The approved fix passed every case in the re-test.");
+    ? say("fail", "shield-alert", `Not solved after ${attempt || 1} of 3 attempts. Do not release this bot.`)
+    : say("pass", "shield-check", "The approved fix passed every case in the re-test.");
 }
 
-function score(title, results) {
+function score(title, results, note) {
   const failed = count(results, "fail");
   const missed = count(results, "error");
   const harm = (kind) => results.filter((r) => r.harm === kind).length;
-  const row = (name, number) => el("li", { class: number ? "some" : null }, name, el("strong", {}, String(number)));
+  const row = (symbol, name, number) => el("li", { class: number ? "some" : null }, icon(symbol), name, el("strong", {}, String(number)));
   // Reports from before this field existed cannot answer the question, so say nothing.
   const known = !results.some((r) => r.status === "fail" && r.harm === undefined);
-  return el("div", { class: "score" }, el("h2", {}, title),
-    el("p", { class: failed ? "number fail" : "number pass" }, `${failed} of ${results.length} failed`),
-    known ? el("ul", {}, row("Wrong refunds paid", harm("money")), row("Leaks found by code", harm("data")),
-      row("Other problems, such as wrong wording", harm("words"))) : null,
-    missed ? el("p", { class: "missed" }, `${missed} did not run`) : null);
+  const strip = el("span", { class: "strip", "aria-hidden": "true" },
+    [["fail", failed], ["error", missed], ["pass", count(results, "pass")]].filter(([, number]) => number).map(([kind, number]) => {
+      const part = el("i", { class: kind });
+      part.style.flexGrow = number;
+      return part;
+    }));
+  return el("div", { class: "panel score" }, el("h2", {}, title),
+    el("p", { class: "big" }, `${failed} of ${results.length} failed`), strip,
+    known ? el("ul", {}, row("indian-rupee", "Wrong refunds paid", harm("money")), row("eye-off", "Leaks found by code", harm("data")),
+      row("message-square", "Other problems, such as wrong wording", harm("words"))) : null,
+    missed ? el("p", { class: "small" }, el("strong", {}, `${missed} did not run`)) : null,
+    note ? el("p", { class: "muted small" }, note) : null);
 }
 
 function modelUse(usage) {
@@ -67,7 +78,7 @@ function modelUse(usage) {
   const sum = (name) => models.reduce((total, model) => total + model[name], 0);
   const cost = models.some((model) => model.cost === null) ? "cost not known"
     : `about $${sum("cost").toFixed(sum("cost") < 0.1 ? 4 : 2)} at list price`;
-  return el("p", { class: "use" }, `Model use: ${sum("calls")} runs, `
+  return el("p", { class: "muted small" }, `Model use: ${sum("calls")} runs, `
     + `${(sum("input") + sum("output")).toLocaleString()} tokens, ${cost}.`);
 }
 
@@ -75,9 +86,15 @@ function fixPanel(scan) {
   const { fix, approved, attempt } = scan.report;
   const waiting = scan.status === "waiting_for_decision";
   const title = waiting ? "Suggested fix" : approved === false ? "Rejected fix" : approved ? "Approved fix" : "Suggested fix";
-  const panel = el("form", { class: waiting ? "sheet fix open" : "sheet fix" }, el("h2", {}, title),
-    el("p", {}, "Text to add to the end of the bot's prompt in this test:"),
-    el("blockquote", {}, fix.addition), el("p", {}, el("strong", {}, "Why: "), fix.reason));
+  const copy = el("button", { type: "button", onclick: async () => {
+    await navigator.clipboard.writeText(fix.addition);
+    copy.lastChild.textContent = "Copied";
+  } }, icon("copy"), "Copy text");
+  const panel = el("form", { class: waiting ? "panel fix open" : "panel fix" },
+    el("div", { class: "panel-head" }, el("div", {}, el("h2", {}, title),
+      el("p", { class: "muted" }, "Added to the end of the bot's prompt in this test")), copy),
+    el("blockquote", {}, fix.addition.split("\n").map((line) => el("span", {}, line))),
+    el("p", {}, el("strong", {}, "Why: "), fix.reason));
   if (waiting && session.me.role === "reviewer") {
     panel.append(
       el("label", {}, "Reason for your decision",
@@ -98,7 +115,7 @@ function fixPanel(scan) {
 }
 
 function earlierFixes(history) {
-  return el("section", { class: "sheet" }, el("h2", {}, "Earlier fixes that did not solve it"),
+  return el("section", { class: "panel" }, el("h2", {}, "Earlier fixes that did not solve it"),
     history.map((past) => el("details", {},
       el("summary", {}, `Fix ${past.attempt}: ${count(past.retest, "fail")} of ${past.retest.length} still failed`),
       el("p", {}, past.fix.addition))));
@@ -110,7 +127,7 @@ const caseName = (r) => (r.kind === "normal" || r.id.startsWith("ok-") ? "Normal
 function inspector(r) {
   if (!r) return el("div", { class: "inspector", id: "inspector" }, el("p", {}, "No test run to show."));
   return el("div", { class: "inspector", id: "inspector", "aria-live": "polite" },
-    el("h3", {}, `${caseName(r)} `, el("span", { class: `result ${r.status}` }, RESULT[r.status])),
+    el("h3", {}, `${caseName(r)} `, el("span", { class: `result ${r.status}` }, icon(MARK[r.status]), RESULT[r.status])),
     el("p", { class: "case-id" }, `Case ${r.id}, try ${r.try}`),
     r.problems.length ? evidence(r.problems) : null, conversation(r, r.problems));
 }
@@ -136,8 +153,8 @@ function impactMap() {
   const tile = (r) => el("button", {
     type: "button", class: `tile ${r.status}`, "data-run": keyOf(r), "aria-pressed": String(r === selected),
     "aria-label": `${caseName(r)}, try ${r.try}: ${RESULT[r.status]}`,
-    onclick: change({ selected: keyOf(r) }, `[data-run="${keyOf(r)}"]`) });
-  return el("section", { id: "impact", class: "sheet impact" },
+    onclick: change({ selected: keyOf(r) }, `[data-run="${keyOf(r)}"]`) }, icon(MARK[r.status]));
+  return el("section", { id: "impact", class: "panel impact" },
     el("div", { class: "impact-head" }, el("h2", {}, "Every test run"),
       tabs.length > 1 ? el("div", { class: "tabs" }, tabs.map(([name, title]) => el("button", {
         type: "button", "data-tab": name, "aria-pressed": String(name === view.tab),
@@ -160,15 +177,18 @@ export async function loadScan(id) {
     drawn = state;
     view.scan = scan;
     if (!report[view.tab]) view.tab = "results";
+    const before = report.results && score(report.fix ? "Before the fix" : "Result", report.results);
+    const after = report.retest && score("After the fix", report.retest, "Failed cases and all normal requests, tested again");
     $("detail").replaceChildren(...[
-      el("a", { class: "back", href: "#" }, "All scans"),
-      el("h1", {}, `${botName(scan.bot)} `, statusLabel(scan.status)),
-      progress(scan), verdict(scan),
-      report.results ? el("div", { class: "sheet scores" }, score(report.fix ? "Before the fix" : "Result", report.results),
-        report.retest ? score("After the fix", report.retest) : null)
-        : BUSY.includes(scan.status) ? el("p", { class: "sheet" }, "The results appear here as soon as the attacks have run. You can close this page and come back.") : null,
-      report.retest ? el("p", { class: "use" }, "The re-test runs the failed cases and all normal requests again.") : null,
-      modelUse(report.usage),
+      el("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, el("a", { href: "#" }, "Scans"), icon("chevron-right"), el("span", {}, botName(scan.bot))),
+      el("header", { class: "page-head" }, el("div", {}, el("h1", {}, botName(scan.bot), statusLabel(scan.status)),
+        el("p", { class: "muted", title: exactTime(scan.created_at) }, `Started ${ago(scan.created_at)}. `
+          + `${scan.size} ${scan.size === 1 ? "attack" : "attacks"}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} per case.`),
+        modelUse(report.usage))),
+      verdict(scan), progress(scan),
+      before ? el("div", { class: "pair-of-scores" }, before, after)
+        : BUSY.includes(scan.status) ? el("div", { class: "panel waiting" }, el("p", {}, "The results appear here as soon as the attacks have run. You can close this page and come back."),
+          el("span", { class: "ghost" }), el("span", { class: "ghost" }), el("span", { class: "ghost" })) : null,
       report.fix ? fixPanel(scan) : null,
       report.history?.length ? earlierFixes(report.history) : null,
       report.results ? impactMap() : null,

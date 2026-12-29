@@ -88,10 +88,11 @@ def page(service):
 
 
 def start(page):
+    page.click("#new-scan")
     page.check("[name=bot][value=review-rule-lost]")
     page.fill("[name=size]", "1")
     page.check("[name=repeats][value='1']", force=True)
-    page.click("#scan-form button")
+    page.click("#scan-form button.primary")
 
 
 def decide(page, choice, reason="I read the fix"):
@@ -125,7 +126,7 @@ def test_reject_does_not_test_the_fix(page):
     start(page)
     decide(page, "reject")
     expect(page.locator("text=The fix was rejected")).to_be_visible()
-    expect(page.locator("text=After the fix")).to_have_count(0)
+    expect(page.locator("#detail >> text=After the fix")).to_have_count(0)
 
 
 def test_reviewer_checks_the_judge(page):
@@ -142,4 +143,4 @@ def test_reviewer_checks_the_judge(page):
     expect(page.locator("#verdict")).to_contain_text("The judge found no problem.")
     page.click("button[value=no]")
     expect(page.locator("text=0 of 2 wrong")).to_be_visible()
-    expect(page.locator("text=agreed with the judge: 1 of 2")).to_be_visible()
+    expect(page.locator("text=1 of 2 agreed")).to_be_visible()
