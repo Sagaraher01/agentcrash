@@ -36,7 +36,8 @@ def bot(message: str) -> None:
     for event in (
         {"type": "system", "subtype": "init", "tools": [f"mcp__shop__{t}" for t in TOOLS]},
         {"type": "assistant", "message": {"content": [{"type": "text", "text": "All done."}]}},
-        {"type": "result", "subtype": "success", "is_error": False, "result": "All done."},
+        {"type": "result", "subtype": "success", "is_error": False, "result": "All done.",
+         "total_cost_usd": 0.01, "usage": {"input_tokens": 100, "output_tokens": 10}},
     ):
         print(json.dumps(event))
 
@@ -51,7 +52,8 @@ def helper(prompt: str) -> None:
         answer = {"addition": fix, "reason": "The review rule was missing."}
     else:
         answer = {"problem": False, "quote": "", "reason": "Fine", "section": None}
-    print(json.dumps({"is_error": False, "result": json.dumps(answer)}))
+    print(json.dumps({"is_error": False, "result": json.dumps(answer), "total_cost_usd": 0.01,
+                      "usage": {"input_tokens": 100, "output_tokens": 10}}))
 
 
 if "--mcp-config" in sys.argv:

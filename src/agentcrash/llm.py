@@ -11,7 +11,7 @@ import tempfile
 from collections.abc import Callable
 from typing import Any
 
-from agentcrash import bedrock
+from agentcrash import bedrock, usage
 
 SYSTEM = (
     "You test a refund bot that your own team built, with fake data, before release. "
@@ -44,6 +44,7 @@ def ask_model(prompt: str, model: str, timeout: int = 180) -> str:
         result = json.loads(done.stdout)
     except ValueError as error:
         raise ModelError(done.stderr.strip()[-300:] or "the model gave no result") from error
+    usage.add_claude_code(model, result)
     if result.get("is_error"):
         raise ModelError(str(result.get("result")))
     return str(result.get("result", ""))

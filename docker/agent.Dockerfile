@@ -1,3 +1,4 @@
+# Claude Code in a container: the local stand-in for Amazon Bedrock. Not used on AWS.
 FROM python:3.12-slim
 
 RUN apt-get update \

@@ -14,11 +14,13 @@ folder=$1
 shift
 mkdir -p "$root/results/$folder"
 mkdir -p "$root/wheels"
+docker image inspect agentcrash-agent > /dev/null 2>&1 ||
+  docker build -t agentcrash-agent -f "$root/docker/agent.Dockerfile" "$root/docker"
 docker build -t agentcrash-dev -f "$root/docker/dev.Dockerfile" "$root"
 docker run --rm \
   -v "$root:/app:ro" \
   -v "$root/results/$folder:/results" \
-  -v devflow-claude:/home/agent/.claude \
+  -v agentcrash-claude:/home/agent/.claude \
   -e PYTHONPATH=/app/src -e PYTHONDONTWRITEBYTECODE=1 \
   -e CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 -e ENABLE_TOOL_SEARCH=false \
   agentcrash-dev python -m "$module" "$@" --cases /app/cases/refund_bot.json --out /results

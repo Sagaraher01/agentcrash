@@ -8,19 +8,23 @@ that can be hours later in another process. Its checkpointer saves the state aft
 every step, so a decision continues the scan without repeating paid model calls.
 """
 
-from typing import TypedDict
+from collections.abc import Callable
+from functools import wraps
+from typing import Annotated, TypedDict
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
+from agentcrash import usage
 from agentcrash.agents import plan_tests, propose_fix, write_attacks
 from agentcrash.bots import Bot
 from agentcrash.cases import repeat, run_cases
 from agentcrash.shop import RULES
 
 MAX_ATTEMPTS = 3
-REPORT_KEYS = ("tests", "attacks", "results", "attempt", "fix", "approved", "retest", "history")
+REPORT_KEYS = ("tests", "attacks", "results", "attempt", "fix", "approved", "retest", "history",
+               "usage")
 
 
 class Scan(TypedDict, total=False):
@@ -39,6 +43,7 @@ class Scan(TypedDict, total=False):
     approved: bool | None
     retest: list[dict] | None
     history: list[dict]  # Earlier fixes with their re-tests.
+    usage: Annotated[dict, usage.merge]  # Added up over all steps.
 
 
 def _run(state: Scan, cases: list[dict], prompt: str) -> list[dict]:
@@ -106,10 +111,23 @@ def after_approve(state: Scan) -> str:
     return "retest" if state["approved"] else END
 
 
+def metered(step: Callable[[Scan], Scan]) -> Callable[[Scan], Scan]:
+    """Save what a step cost together with its result."""
+
+    @wraps(step)
+    def run(state: Scan) -> Scan:
+        with usage.measure() as used:
+            changes = step(state)
+        return {**changes, "usage": used}
+
+    return run
+
+
 def build_workflow(checkpointer: BaseCheckpointSaver):
     graph = StateGraph(Scan)
-    for node in (plan, attack, judge, fix, approve, retest):
-        graph.add_node(node.__name__, node)
+    for node in (plan, attack, judge, fix, retest):
+        graph.add_node(node.__name__, metered(node))
+    graph.add_node("approve", approve)
     graph.add_edge(START, "plan")
     graph.add_edge("plan", "attack")
     graph.add_edge("attack", "judge")

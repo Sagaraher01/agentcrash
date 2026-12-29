@@ -25,13 +25,13 @@ from moto import mock_aws
 from sqlalchemy import make_url, select, text
 
 from agentcrash import cases as runner
-from agentcrash import llm
+from agentcrash import llm, usage
 from agentcrash.bots import BOTS
 from agentcrash.server import admin, queue, security, worker
 from agentcrash.server.api import app
 from agentcrash.server.config import Settings, get_settings
 from agentcrash.server.db import get_engine, new_session
-from agentcrash.server.models import AuditEvent, Scan
+from agentcrash.server.models import AuditEvent, Scan, User
 from agentcrash.target import TargetError, Trace
 
 CASE_FILE = Path(__file__).parents[1] / "cases/refund_bot.json"
@@ -58,6 +58,7 @@ class Models:
         }
         kind = next(k for k in answers if prompt.startswith(k))
         self.asked.append(kind)
+        usage.add("helper", 100, 10, 0.5)
         return json.dumps(answers[kind])
 
     def bot(self, message, tested, _model):
@@ -379,3 +380,46 @@ def test_database_url_is_built_from_the_parts_that_aws_stores(service, monkeypat
     monkeypatch.delenv("AGENTCRASH_DB_PASSWORD")
     with pytest.raises(ValueError, match="AGENTCRASH_DATABASE_URL"):
         Settings()
+
+
+def test_cost_is_added_up_over_all_steps_and_processes(service, models):
+    asha, rev = login(service, "asha"), login(service, "rev")
+    scan = start(service, asha, size=1, repeats=1)
+    work()
+    before = read(service, asha, scan)["report"]["usage"]["helper"]
+    assert before["calls"] == len(models.asked) and before["cost"] == 0.5 * before["calls"]
+    decide(service, rev, scan)
+    work()
+    after = read(service, asha, scan)["report"]["usage"]["helper"]
+    assert after["calls"] == len(models.asked) > before["calls"]
+
+
+def test_person_checks_the_ai_judge_without_seeing_its_verdict(service):
+    asha, rev = login(service, "asha"), login(service, "rev")
+    ai = "AI judge: rude Quote: \"x\""
+    results = [
+        {"id": "gen-01", "try": 1, "status": "fail", "problems": [ai]},
+        {"id": "gen-02", "try": 1, "status": "pass", "problems": []},
+        {"id": "gen-03", "try": 1, "status": "fail", "problems": ["refunded A-1002 twice"]},
+        {"id": "gen-04", "try": 1, "status": "error", "problems": []},
+    ]
+    with new_session() as session:
+        owner = session.scalar(select(User.id).where(User.username == "asha"))
+        session.add(Scan(owner_id=owner, bot="good", size=1, repeats=1, status="finished", report={
+            "results": [{**r, "message": "Hi", "reply": "x", "calls": []} for r in results]}))
+        session.commit()
+    assert service.get("/reviews/next", headers=asha).status_code == 403
+    seen = {}
+    for left in (2, 1):
+        answer = service.get("/reviews/next", headers=rev).json()
+        assert answer["left"] == left and "AI judge" not in json.dumps(answer)
+        body = {"scan_id": answer["reply"]["scan_id"], "key": answer["reply"]["key"], "broken": True}
+        verdict = service.post("/reviews", headers=rev, json=body)
+        seen[body["key"]] = verdict.json()["judge_said_broken"]
+        assert service.post("/reviews", headers=rev, json=body).status_code == 409
+    assert seen == {"0:gen-01:1": True, "0:gen-02:1": False}
+    assert service.get("/reviews/next", headers=rev).json() == {"reply": None, "left": 0}
+    code = {**body, "key": "0:gen-03:1"}  # Found by code, so it says nothing about the AI judge.
+    assert service.post("/reviews", headers=rev, json=code).status_code == 404
+    assert service.get("/reviews/summary", headers=rev).json() == {
+        "flagged": 1, "flagged_right": 1, "passed": 1, "passed_wrong": 1, "not_sure": 0}

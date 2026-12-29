@@ -47,11 +47,12 @@ th { font-size: .85rem; color: var(--muted); }
 .score strong { display: block; font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .fix { border: 2px solid var(--ink); }
 .fix blockquote { margin: 0 0 1rem; padding: .8rem 1rem; background: var(--page); white-space: pre-wrap; }
-.actions { display: flex; gap: .75rem; }
+.actions { display: flex; gap: .75rem; margin-bottom: 1rem; }
 details { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; margin-bottom: .5rem; }
 summary { padding: .65rem .9rem; cursor: pointer; }
 details > div { padding: 0 .9rem .9rem; overflow-wrap: anywhere; }
 dt { font-weight: 650; font-size: .85rem; color: var(--muted); margin-top: .7rem; }
 dd { margin: 0; white-space: pre-wrap; }
 code { font: .88rem ui-monospace, monospace; }
+#verdict { margin-bottom: 1rem; }
 @media (max-width: 720px) { .fields { grid-template-columns: 1fr; } main { padding: 1rem; } header { padding: .75rem 1rem; } }
