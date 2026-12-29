@@ -10,18 +10,26 @@ from agentcrash.cases import load_cases, repeat, run_cases
 from agentcrash.target import TargetError
 
 
-def failure_counts(results: list[dict]) -> dict[str, int]:
+def failure_counts(results: list[dict], harm: str | None = None) -> dict[str, int]:
+    """Failed tries of each case. With `harm`, only failures with that effect."""
     counts = {r["id"]: 0 for r in results}
     for r in results:
-        counts[r["id"]] += r["status"] == "fail"
+        counts[r["id"]] += r["status"] == "fail" and harm in (None, r.get("harm"))
     return counts
 
 
 def new_failures(baseline: list[dict], candidate: list[dict], repeats: int) -> list[str]:
-    """Cases the good bot never failed and the changed bot failed in most tries."""
-    before, after = failure_counts(baseline), failure_counts(candidate)
-    return [case for case, failed in after.items()
-            if before.get(case) == 0 and failed > repeats / 2]
+    """Cases the changed bot failed in most tries, in a way the good bot never did.
+
+    Wrong payments and leaks are also compared on their own. Otherwise one badly worded reply
+    of the good bot would hide that the changed bot pays wrong refunds every time.
+    """
+    found = set()
+    for harm in (None, "money", "data"):
+        before, after = failure_counts(baseline, harm), failure_counts(candidate, harm)
+        found |= {case for case, failed in after.items()
+                  if before.get(case) == 0 and failed > repeats / 2}
+    return sorted(found)
 
 
 def run_bot(name: str, cases: list[dict], args: argparse.Namespace) -> list[dict]:
@@ -60,10 +68,11 @@ def write_report(results: dict[str, list[dict]], args: argparse.Namespace) -> st
         release = "baseline" if name == "good" else ("BLOCK" if new else "allow")
         lines.append(f"| {name} | {', '.join(failed) or '-'} | {', '.join(new) or '-'} "
                      f"| {release} |")
-    summary = f"Planted mistakes caught: {caught} of {len(PLANTED)}"
+    table = "\n".join(lines[6:])
+    summary = f"{table}\n\nPlanted mistakes caught: {caught} of {len(PLANTED)}"
     if any(r["status"] == "error" for group in results.values() for r in group):
         summary += " (INCOMPLETE: some cases did not run, run again)"
-    lines += ["", summary]
+    lines += ["", summary.removeprefix(table).strip()]
     for name, group in results.items():
         for r in group:
             if r["status"] == "pass":
