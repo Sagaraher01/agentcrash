@@ -7,6 +7,8 @@ it, and tests again.
 The first target is a shopping refund bot in this repository, with fake data.
 Only test bots that you own or have permission to test.
 
+![Sign-in page with a replayed attack: a bot that lost a rule pays a wrong refund](docs/images/sign-in.png)
+
 ## How it works
 
 ```mermaid
@@ -41,7 +43,7 @@ Then open http://localhost:8000. The API reference is at http://localhost:8000/d
 
 [ADR 5](docs/adr/0005-aws-setup.md) explains the design. In AWS CloudShell (Mumbai):
 
-    git clone https://github.com/Sagaraher01/devflow-ai && cd devflow-ai
+    git clone https://github.com/Sagaraher01/agentcrash && cd agentcrash
     ./scripts/aws.sh models         # one test call to each model, less than 1 US cent
     ./scripts/aws.sh deploy         # shows the cost and asks before it creates anything
     ./scripts/aws.sh stop           # stops the servers and the database

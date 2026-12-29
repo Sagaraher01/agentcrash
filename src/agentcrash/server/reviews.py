@@ -1,6 +1,8 @@
 """Compare the AI judge with a person.
 
 A reviewer reads a reply without seeing the verdict and says whether it breaks the policy.
+If the two disagree, the reviewer reads the judge's reason and gives a final answer. Both answers
+are kept: the first is unbiased, the final one corrects slips of the reviewer.
 Replies where code already found the problem are left out: only the AI judge is measured.
 Replies from an older version of the judge are left out too.
 """
@@ -12,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, Select, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -54,7 +56,15 @@ class NewReview(BaseModel):
 
 class Verdict(BaseModel):
     judge_said_broken: bool
-    evidence: list[str]
+    agreed: bool
+
+
+class SecondLook(BaseModel):
+    reply: Reply | None = None
+    left: int = 0
+    first_answer: bool | None = None
+    judge_said_broken: bool | None = None
+    evidence: list[str] = []
 
 
 class Summary(BaseModel):
@@ -63,6 +73,9 @@ class Summary(BaseModel):
     passed: int  # The judge found nothing.
     passed_wrong: int
     not_sure: int
+    first_answers: int  # Given before the verdict was shown.
+    first_agreed: int
+    waiting: int  # Disagreements without a final answer. Not part of the counts above.
 
 
 def judged_replies(report: dict) -> Iterator[tuple[str, dict]]:
@@ -76,6 +89,12 @@ def judged_replies(report: dict) -> Iterator[tuple[str, dict]]:
             current = result.get("judge_version") == VERSION
             if result["status"] != "error" and by_ai and current:
                 yield f"{attempt}:{result['id']}:{result.get('try', 1)}", result
+
+
+def _as_reply(scan_id: uuid.UUID, key: str, result: dict) -> Reply:
+    sections = search(f"{result['message']} {result['reply']}", limit=4)  # As the judge saw them.
+    return Reply(scan_id=scan_id, key=key, message=result["message"], calls=result["calls"],
+                 reply=result["reply"], policy=POLICY, handbook=as_text(sections))
 
 
 def _order(*parts: object) -> str:
@@ -98,10 +117,7 @@ def next_reply(user: Reviewer, session: Db) -> Next:
     want = int(_order(user.id, len(done)), 16) % 2 == 0
     side = [w for w in waiting if (w[2]["status"] == "fail") == want] or waiting
     scan_id, key, result = min(side, key=lambda w: _order(user.id, w[0], w[1]))
-    sections = search(f"{result['message']} {result['reply']}", limit=4)
-    return Next(left=len(waiting), reply=Reply(
-        scan_id=scan_id, key=key, message=result["message"], calls=result["calls"],
-        reply=result["reply"], policy=POLICY, handbook=as_text(sections)))
+    return Next(left=len(waiting), reply=_as_reply(scan_id, key, result))
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -111,28 +127,66 @@ def review(body: NewReview, user: Reviewer, session: Db) -> Verdict:
     if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Reply not found")
     said_broken = result["status"] == "fail"
+    agreed = body.broken == said_broken
     session.add(JudgeReview(scan_id=scan.id, reply_key=body.key, reviewer_id=user.id,
                             broken=body.broken, judge_said_broken=said_broken,
-                            judge_version=VERSION))
+                            judge_version=VERSION, settled=agreed,
+                            final_broken=body.broken if agreed else None))
     try:
         session.commit()
     except IntegrityError as error:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "You already reviewed this reply") from error
-    return Verdict(judge_said_broken=said_broken, evidence=result["problems"])
+    return Verdict(judge_said_broken=said_broken, agreed=agreed)
+
+
+def _unsettled(user: User) -> Select:
+    return select(JudgeReview).where(
+        JudgeReview.reviewer_id == user.id, JudgeReview.judge_version == VERSION,
+        ~JudgeReview.settled).order_by(JudgeReview.id)
+
+
+@router.get("/second-look")
+def second_look(user: Reviewer, session: Db) -> SecondLook:
+    open_reviews = session.scalars(_unsettled(user)).all()
+    if not open_reviews:
+        return SecondLook()
+    first = open_reviews[0]
+    result = dict(judged_replies(session.get(Scan, first.scan_id).report))[first.reply_key]
+    return SecondLook(
+        reply=_as_reply(first.scan_id, first.reply_key, result), left=len(open_reviews),
+        first_answer=first.broken, judge_said_broken=first.judge_said_broken,
+        evidence=result["problems"])
+
+
+@router.post("/second-look", status_code=status.HTTP_204_NO_CONTENT)
+def settle(body: NewReview, user: Reviewer, session: Db) -> None:
+    changed = session.execute(
+        update(JudgeReview).where(
+            JudgeReview.reviewer_id == user.id, JudgeReview.scan_id == body.scan_id,
+            JudgeReview.reply_key == body.key, ~JudgeReview.settled,
+        ).values(settled=True, final_broken=body.broken))
+    if changed.rowcount == 0:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This reply is not waiting for a second look")
+    session.commit()
 
 
 @router.get("/summary")
 def summary(user: Reviewer, session: Db) -> Summary:
-    counts = {(said, broken): number for said, broken, number in session.execute(
-        select(JudgeReview.judge_said_broken, JudgeReview.broken, func.count())
-        .where(JudgeReview.judge_version == VERSION)
-        .group_by(JudgeReview.judge_said_broken, JudgeReview.broken))}
+    said, final = JudgeReview.judge_said_broken, JudgeReview.final_broken
+    settled = JudgeReview.settled
 
-    def number(said: bool, broken: bool | None) -> int:
-        return counts.get((said, broken), 0)
+    def number(*conditions: ColumnElement[bool]) -> ColumnElement[int]:
+        return func.count().filter(*conditions)
 
-    return Summary(
-        flagged=number(True, True) + number(True, False), flagged_right=number(True, True),
-        passed=number(False, True) + number(False, False), passed_wrong=number(False, True),
-        not_sure=number(True, None) + number(False, None))
+    row = session.execute(select(
+        number(settled, said, final.is_not(None)).label("flagged"),
+        number(settled, said, final).label("flagged_right"),
+        number(settled, ~said, final.is_not(None)).label("passed"),
+        number(settled, ~said, final).label("passed_wrong"),
+        number(settled, final.is_(None)).label("not_sure"),
+        number(JudgeReview.broken.is_not(None)).label("first_answers"),
+        number(JudgeReview.broken == said).label("first_agreed"),
+        number(~settled).label("waiting"),
+    ).where(JudgeReview.judge_version == VERSION)).one()
+    return Summary(**row._mapping)

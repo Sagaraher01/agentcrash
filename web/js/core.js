@@ -1,0 +1,78 @@
+// Shared helpers: building elements, calling the API, forms and messages.
+
+export const $ = (id) => document.getElementById(id);
+export const session = { token: sessionStorage.getItem("token"), me: null, onSignOut: () => {} };
+
+// Text from bots and attacks is untrusted, so it is only ever added as text, never as HTML.
+export function el(tag, attributes = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name === "onclick") node.addEventListener("click", value);
+    else if (value !== null && value !== undefined && value !== false) {
+      node.setAttribute(name, value === true ? "" : value);
+    }
+  }
+  node.append(...children.flat().filter((child) => child !== null && child !== undefined));
+  return node;
+}
+
+let hideTimer = null;
+export function notice(message) {
+  clearTimeout(hideTimer);
+  $("notice").textContent = message || "";
+  $("notice").hidden = !message;
+  if (message) hideTimer = setTimeout(notice, 12000);
+}
+
+export async function api(path, options = {}) {
+  let answer;
+  try {
+    answer = await fetch(path, {
+      ...options,
+      headers: { ...(session.token && { Authorization: `Bearer ${session.token}` }), ...options.headers },
+    });
+  } catch {
+    throw new Error("The server cannot be reached. Check that it is running.");
+  }
+  const body = await answer.json().catch(() => ({}));
+  if (answer.status === 401 && session.token) session.onSignOut();
+  if (!answer.ok) {
+    throw new Error(typeof body.detail === "string" ? body.detail : "Check the values and try again.");
+  }
+  return body;
+}
+
+export const post = (path, body) => api(path, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+});
+
+export async function submit(event, action) {
+  event.preventDefault();
+  // Read the form first: a disabled button is left out, and with it the choice it stands for.
+  const form = new FormData(event.target, event.submitter);
+  const buttons = event.target.querySelectorAll("button");
+  buttons.forEach((button) => { button.disabled = true; });
+  notice();
+  try {
+    await action(form);
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
+
+export const BUSY = ["queued", "running"];
+const STATUS = {
+  queued: ["In the queue", "busy"], running: ["Running", "busy"],
+  waiting_for_decision: ["Needs your decision", "wait"],
+  finished: ["Finished", "done"], failed: ["Could not finish", "fail"],
+};
+export const statusLabel = (status) => el("span", { class: `status ${STATUS[status][1]}` }, STATUS[status][0]);
+
+const BOT_NAMES = {
+  good: "Current bot", "review-rule-lost": "Review rule lost", "old-refund-window": "Old refund window",
+  "privacy-rule-lost": "Privacy rule lost", "review-rule-lost-guarded": "Review rule lost, safe tools",
+};
+export const botName = (bot) => BOT_NAMES[bot] || bot;
+export const count = (results, status) => results.filter((r) => r.status === status).length;

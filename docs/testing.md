@@ -37,6 +37,10 @@ The re-test uses fewer cases than the first test: only the failed attacks and th
 On the page "Check the judge", a reviewer sees the message, tool calls, reply and policy, and
 decides before the verdict appears. Otherwise the verdict would influence the answer.
 
+If the two disagree, the reviewer sees the judge's reason and gives a final answer. The page keeps
+both. The first answer is not influenced by the judge, but includes slips of the reviewer. The final
+answer corrects those, but the reviewer has seen the judge's opinion. So a report must name both.
+
 - **Problems it reported:** how many were correct (precision).
 - **Replies it passed:** in how many it missed a problem.
 
