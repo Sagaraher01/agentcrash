@@ -32,6 +32,8 @@ a failure into a pass.
 - The servers have public addresses for outgoing calls. Their security groups accept only the
   gateway. A company would use private subnets.
 - A bot that needs a key cannot be tested, because keys cannot be stored safely here yet.
+- The release report is written outside GitHub and could be forged. See ADR 10.
+- There is no second factor and no password reset by email. See ADR 11.
 - Permission to test a bot is a promise of the reviewer. Nothing proves who owns the address.
 - The audit log is protected by code, not by database permissions.
 - API and worker use the same database user.
