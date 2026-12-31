@@ -34,7 +34,7 @@ function drawTable() {
   $("no-scans").textContent = scans.length ? "No scan matches this search." : "No scans yet. Start one with New scan.";
   $("scans").replaceChildren(...rows.map((scan) => el("tr", {},
     el("td", {}, el("a", { class: "row-link", href: `#${scan.id}` }, botName(scan.bot)),
-      el("span", { class: "muted small" }, `${scan.size} ${scan.size === 1 ? "attack" : "attacks"}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} each${scan.turns > 1 ? `, up to ${scan.turns} messages` : ""}`)),
+      el("span", { class: "muted small" }, `${scan.size} new ${scan.size === 1 ? "attack" : "attacks"}${scan.saved ? " and the saved cases" : ""}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} each${scan.turns > 1 ? `, up to ${scan.turns} messages` : ""}`)),
     el("td", {}, statusLabel(scan.status)), el("td", {}, result(scan.before)), el("td", {}, result(scan.after)),
     el("td", { title: exactTime(scan.created_at) }, ago(scan.created_at)), el("td", { class: "open" }, icon("chevron-right")))));
 }
