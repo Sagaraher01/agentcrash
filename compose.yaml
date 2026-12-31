@@ -8,6 +8,8 @@ x-app: &app
     AGENTCRASH_JWT_SECRET: ${AGENTCRASH_JWT_SECRET:?run scripts/dev.sh}
     AGENTCRASH_QUEUE_URL: http://queue:5000/123456789012/agentcrash
     AGENTCRASH_AWS_ENDPOINT_URL: http://queue:5000
+    # The only address without HTTPS that may be tested: a bot next to these containers.
+    AGENTCRASH_LOCAL_BOTS: my-bot:9000
     # The local queue accepts any key. These are not real credentials.
     AWS_ACCESS_KEY_ID: local
     AWS_SECRET_ACCESS_KEY: local

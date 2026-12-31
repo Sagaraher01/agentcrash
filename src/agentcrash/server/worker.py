@@ -23,7 +23,7 @@ from agentcrash.llm import ModelError
 from agentcrash.server import queue
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_engine, new_session
-from agentcrash.server.models import Scan, Status
+from agentcrash.server.models import OwnBot, Scan, Status
 from agentcrash.server.saved import active_cases, as_attacks
 from agentcrash.server.spans import scan_span, start_tracing
 from agentcrash.target import TargetError
@@ -74,10 +74,22 @@ def save(scan_id: uuid.UUID, **changes) -> None:
         session.commit()
 
 
+def own_bot_input(scan: Scan) -> dict:
+    settings = get_settings()
+    with new_session() as session:
+        bot = session.get(OwnBot, scan.own_bot_id)
+    rules = {f"Rule {number}": rule for number, rule in enumerate(bot.rules, 1)}
+    return {"remote": {"url": bot.url, "rules": rules, "about": bot.about},
+            "size": scan.size, "repeats": scan.repeats, "turns": scan.turns, "normal_cases": [],
+            "bot_model": "", "helper_model": settings.helper_model}
+
+
 def next_input(
     scan: Scan, action: str, attempt: int, snapshot
 ) -> tuple[bool, dict | Command | None]:
     """Decide from the saved state what is left: (is there work, input for the workflow)."""
+    if not snapshot.values and scan.own_bot_id is not None:
+        return True, own_bot_input(scan)
     if not snapshot.values:
         settings = get_settings()
         with new_session() as session:

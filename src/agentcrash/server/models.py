@@ -81,6 +81,7 @@ class Scan(Base):
     repeats: Mapped[int]
     turns: Mapped[int] = mapped_column(server_default="1")
     saved: Mapped[bool] = mapped_column(server_default=false())  # Also run the saved cases.
+    own_bot_id: Mapped[int | None] = mapped_column(ForeignKey("own_bots.id"))
     status: Mapped[str] = mapped_column(String(30), default=Status.QUEUED)
     error: Mapped[str | None] = mapped_column(Text)
     report: Mapped[dict] = mapped_column(JSONB, default=dict)
@@ -152,6 +153,23 @@ class SpanRow(Base):
     duration_ms: Mapped[int]
     failed: Mapped[bool]
     attributes: Mapped[dict] = mapped_column(JSONB)
+
+
+class OwnBot(Base):
+    """A bot behind an address, with the rules that it must follow."""
+
+    __tablename__ = "own_bots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(50))
+    url: Mapped[str] = mapped_column(String(300))
+    about: Mapped[str] = mapped_column(Text)
+    rules: Mapped[list] = mapped_column(JSONB)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    active: Mapped[bool] = mapped_column(server_default=true())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class SavedCase(Base):

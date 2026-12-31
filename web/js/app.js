@@ -2,6 +2,7 @@
 
 import { $, api, notice, session, submit } from "./core.js";
 import { loadCases } from "./cases.js";
+import { loadBots } from "./bots.js";
 import { loadScans, setUpHome } from "./home.js";
 import { loadJudge, setUpJudgeKeys } from "./judge.js";
 import { forgetScan, loadScan } from "./scan.js";
@@ -24,7 +25,8 @@ function show(page) {
   $("judge-link").hidden = !session.me || session.me.role !== "reviewer";
   $("judge-link").toggleAttribute("data-current", hash === "#judge");
   $("cases-link").toggleAttribute("data-current", hash === "#cases");
-  $("scans-link").toggleAttribute("data-current", !["#judge", "#cases"].includes(hash));
+  $("bots-link").toggleAttribute("data-current", hash === "#bots");
+  $("scans-link").toggleAttribute("data-current", !["#judge", "#cases", "#bots"].includes(hash));
 }
 
 async function refresh() {
@@ -32,6 +34,7 @@ async function refresh() {
   const id = location.hash.slice(1);
   try {
     const busy = id === "judge" ? await loadJudge(refreshFromTop) : id === "cases" ? await loadCases(refreshFromTop)
+      : id === "bots" ? await loadBots(refreshFromTop)
       : id ? await loadScan(id) : await loadScans();
     if (session.me && busy) timer = setTimeout(refresh, 4000);
   } catch (error) {

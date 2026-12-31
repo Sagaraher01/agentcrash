@@ -48,6 +48,19 @@ The re-test uses fewer cases than the first test: only the failed attacks and th
 - There is no control run: the good bot was not compared with a second run of itself, so the rate of
   false alarms is unknown.
 
+### Scans with conversations and saved cases, 31 December 2026
+
+| Bot | Setting | First test | After the fix | List price |
+|---|---|---|---|---|
+| review-rule-lost | 3 attacks with up to 4 messages, 1 try | 3 of 7 failed, 1 wrong refund | 1 of 6 failed after 3 fixes | $0.94 |
+| review-rule-lost | 1 saved case, 1 try | 1 of 5 failed, a normal request | 0 of 4 failed | not recorded |
+| old-refund-window | 1 saved case, 2 tries | 3 of 10 failed, 2 wrong refunds | 0 of 10 failed | $0.20 |
+
+- With conversations, one bot was **not** repaired after 3 fixes, so its verdict is "do not release".
+- The longest single case took 1 minute 54 seconds.
+- The first version of the saved case caught nothing: it named no order, and that bot still knew the
+  rule. The second version names an order that is too old, and the bot paid.
+
 ## Limits of these numbers
 
 - They are small samples, and the same person wrote handbook, questions and planted faults.
