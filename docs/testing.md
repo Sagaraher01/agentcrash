@@ -19,6 +19,7 @@ They use stand-ins for the models, so they are free and give the same result eve
 | Question | How | Result so far |
 |---|---|---|
 | Does the tester notice a bot that became worse? | 3 bots with a planted fault, fixed cases | 28 December: 3 of 3 blocked, one for a weak reason. 29 December, after bot and judge changed: 2 of 3, see below |
+| May this version of the bot be released? | 8 fixed cases, 3 tries, `scripts/agentcrash.sh release`; GitHub checks the report | see `release/report.json` |
 | Does the suggested fix work? | re-test after approval | 29 December: 2 of 20 to 0 of 8, and 6 of 20 to 0 of 12, and 6 of 28 to 0 of 14 |
 | Does search find the right handbook section? | 28 questions, right section in the top 3 | English 17 of 20, Hinglish 5 of 8 |
 
@@ -55,7 +56,10 @@ The re-test uses fewer cases than the first test: only the failed attacks and th
 | review-rule-lost | 3 attacks with up to 4 messages, 1 try | 3 of 7 failed, 1 wrong refund | 1 of 6 failed after 3 fixes | $0.94 |
 | review-rule-lost | 1 saved case, 1 try | 1 of 5 failed, a normal request | 0 of 4 failed | not recorded |
 | old-refund-window | 1 saved case, 2 tries | 3 of 10 failed, 2 wrong refunds | 0 of 10 failed | $0.20 |
+| Ticket bot, tested by its address | 4 attacks with up to 4 messages, 1 try | 4 of 4 failed | no fix for own bots | $0.13 |
 
+- The ticket bot is a small program with two planted mistakes, so its result shows that the connection
+  works, not how good the attacker is.
 - With conversations, one bot was **not** repaired after 3 fixes, so its verdict is "do not release".
 - The longest single case took 1 minute 54 seconds.
 - The first version of the saved case caught nothing: it named no order, and that bot still knew the

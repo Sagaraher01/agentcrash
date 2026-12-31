@@ -54,6 +54,22 @@ jobs:
       - name: Known vulnerabilities in our packages
         run: pip-audit -r requirements.txt
 
+  release-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt
+      - name: The bot passed its crash test
+        run: PYTHONPATH=src python -m agentcrash.gate check
+
   aws-setup:
     runs-on: ubuntu-latest
     timeout-minutes: 10

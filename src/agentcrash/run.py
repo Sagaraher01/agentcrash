@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 
-from agentcrash.bots import BOTS, PLANTED
+from agentcrash.bots import BOTS, PLANTED, Bot
 from agentcrash.cases import load_cases, repeat, run_cases
 from agentcrash.target import TargetError
 
@@ -32,9 +32,14 @@ def new_failures(baseline: list[dict], candidate: list[dict], repeats: int) -> l
     return sorted(found)
 
 
-def run_bot(name: str, cases: list[dict], args: argparse.Namespace) -> list[dict]:
-    """Run all cases for one bot, keeping finished ones from an earlier try."""
-    setup = {"prompt": BOTS[name].prompt, "guarded": BOTS[name].guarded, "model": args.model, "judge": args.judge_model}
+def run_bot(
+    name: str, cases: list[dict], args: argparse.Namespace, bot: Bot | None = None,
+    version: str | None = None,
+) -> list[dict]:
+    """Run all cases for one bot, keeping finished ones from an earlier try of this version."""
+    bot = bot or BOTS[name]
+    setup = {"prompt": bot.prompt, "guarded": bot.guarded, "model": args.model,
+             "judge": args.judge_model, **({"version": version} if version else {})}
     saved = args.out / f"{name}.json"
     done: dict[tuple, dict] = {}
     if saved.exists():
@@ -51,7 +56,7 @@ def run_bot(name: str, cases: list[dict], args: argparse.Namespace) -> list[dict
 
     wanted = repeat(cases, args.repeats)
     todo = [c for c in wanted if (c["id"], c["try"], c["message"]) not in done]
-    run_cases(todo, BOTS[name], args.model, args.judge_model, args.workers, keep)
+    run_cases(todo, bot, args.model, args.judge_model, args.workers, keep)
     return [done[c["id"], c["try"], c["message"]] for c in wanted]
 
 
