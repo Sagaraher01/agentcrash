@@ -5,6 +5,7 @@
 #   dev.sh update        load changed code and update the database
 #   dev.sh user <name>   add a user (asks for a password)
 #   dev.sh logs          show what the worker is doing
+#   dev.sh bot <name>    run examples/<name>.py as a bot at http://my-bot:9000
 #   dev.sh down          stop everything, keep the data
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -42,6 +43,11 @@ case "${1:-}" in
     ;;
   user) docker compose run --rm --no-deps api python -m agentcrash.server.admin user "${2:?name}" ;;
   logs) docker compose logs -f --tail 50 worker ;;
+  bot)
+    docker run --rm -it --name my-bot --network agentcrash_default -v "$PWD/examples:/bot:ro" \
+      -w /bot agentcrash-dev uvicorn "${2:?name of a file in examples, without .py}:app" \
+      --host 0.0.0.0 --port 9000
+    ;;
   down) docker compose down ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
 esac

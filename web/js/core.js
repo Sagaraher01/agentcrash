@@ -48,7 +48,8 @@ export async function api(path, options = {}) {
   const body = answer.status === 204 ? null : await answer.json().catch(() => ({}));
   if (answer.status === 401 && session.token) session.onSignOut();
   if (!answer.ok) {
-    throw new Error(typeof body.detail === "string" ? body.detail : "Check the values and try again.");
+    const own = body.detail?.[0]?.type === "value_error" ? body.detail[0].msg.replace("Value error, ", "") : null;
+    throw new Error(typeof body.detail === "string" ? body.detail : own || "Check the values and try again.");
   }
   return body;
 }

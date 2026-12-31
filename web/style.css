@@ -189,7 +189,8 @@ dialog::backdrop { background: rgb(9 14 26 / .5); backdrop-filter: blur(3px); }
 dialog[open] { animation: arrive .2s; }
 dialog header, dialog footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.4rem; }
 dialog header { border-bottom: 1px solid var(--line); } dialog footer { border-top: 1px solid var(--line); background: var(--subtle); }
-.dialog-body { padding: 1.3rem 1.4rem; }
+#scan-form { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); }
+.dialog-body { padding: 1.3rem 1.4rem; overflow-y: auto; }
 .bots { display: grid; gap: .5rem; } .bots legend { margin-bottom: .5rem; }
 .bots label { position: relative; display: flex; align-items: center; gap: .9rem; padding: .7rem 1rem; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-weight: 400; }
 .bots label:hover { border-color: var(--line-strong); background: var(--subtle); }
@@ -285,6 +286,10 @@ summary.span-line .span-name::before { content: ""; display: inline-block; width
 .case-form { display: grid; gap: 1rem; } .case-form label { display: block; max-width: 720px; }
 .case-form select, .case-form input { display: block; width: 100%; margin-top: .4rem; } .messages { display: grid; gap: 1rem; }
 .check { display: flex; align-items: center; gap: .6rem; } .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+
+#own-bots { display: contents; } .contract { margin-top: .8rem; } .contract pre { margin: .6rem 0; }
+.case-form .check { display: flex; } .case-form .check input { width: 18px; margin: 0; }
+.agree { max-width: 720px; }
 
 /* Conversation */
 .talk { display: grid; gap: 1.1rem; overflow-wrap: anywhere; }

@@ -28,6 +28,7 @@ for scans, users and the saved workflow state.
 - A reviewer can check the AI judge: they read a reply, decide, and only then see the verdict.
 - Every scan shows its model calls, tokens and cost.
 - An attack that worked can be saved as a test case, and later scans run it again.
+- A bot of your own can be tested by its web address and its written rules.
 - A timeline shows which step, test or model call took the time.
 - The workflow state is saved after every step, so a scan survives a crash and can
   wait for a decision as long as needed.
@@ -41,6 +42,9 @@ Needs Docker and a Claude account. Claude Code stands in for Amazon Bedrock on a
     ./scripts/dev.sh user <name>
 
 Then open http://localhost:8000. The API reference is at http://localhost:8000/docs.
+
+To test a bot of your own, write it as `examples/<name>.py` with an endpoint `POST /chat`, start it
+with `./scripts/dev.sh bot <name>` and add `http://my-bot:9000/chat` on the page "My bots".
 
 ## Run it on AWS
 
@@ -71,7 +75,7 @@ Then open http://localhost:8000. The API reference is at http://localhost:8000/d
 | [Security](docs/security.md) | threats, answers, known gaps |
 | [Testing](docs/testing.md) | tests, evaluation results and their limits |
 | [Runbook](docs/runbook.md) | run, fix and remove it on AWS |
-| [Decisions](docs/adr) | 8 records with the rejected options |
+| [Decisions](docs/adr) | 9 records with the rejected options |
 
 ## Status
 

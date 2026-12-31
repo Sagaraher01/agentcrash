@@ -89,7 +89,7 @@ def write_case(body: NewCase, user: Reviewer, session: Db) -> CaseOut:
 @router.post("/from-scan", status_code=status.HTTP_201_CREATED)
 def keep_attack(body: FromScan, user: Reviewer, session: Db) -> CaseOut:
     scan = session.get(Scan, body.scan_id)
-    run = dict(all_runs(scan.report)).get(body.key) if scan else None
+    run = dict(all_runs(scan.report)).get(body.key) if scan and scan.own_bot_id is None else None
     if run is None or run["kind"] != "attack" or run["status"] != "fail":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Only an attack that worked can be saved")
     messages = [turn["message"] for turn in run.get("turns") or [run]]

@@ -54,6 +54,12 @@ completely: no process waits. The decision arrives as a new queue message and co
 The steps of a scan run in a fixed order, which is easier to test and to price. Two parts choose their
 own next step: the bot under test, and the attacker during a conversation. Both have a hard limit.
 
+## Bots behind an address
+
+A bot of your own is tested with the same planner, attacker and AI judge, but from its written rules.
+Three parts are missing, because AgentCrash does not know the bot from inside: no code judge, no
+normal requests, and no fix with a re-test. [ADR 9](adr/0009-bots-behind-an-address.md) explains why.
+
 ## Data
 
 ```mermaid
@@ -75,6 +81,7 @@ erDiagram
         int repeats
         int turns
         bool saved
+        int own_bot_id FK
         string status
         text error
         jsonb report
@@ -122,6 +129,17 @@ erDiagram
         uuid created_by FK
         bool active
     }
+    own_bots |o--o{ scans : "tested in"
+    users ||--o{ own_bots : added
+    own_bots {
+        int id PK
+        string name
+        string url
+        text about
+        jsonb rules
+        uuid created_by FK
+        bool active
+    }
     sign_in_failures {
         int id PK
         string who
@@ -158,6 +176,9 @@ is unknown, the page says so and shows no total.
 | `POST /cases` | reviewer | saves a written case; 409 for a copy or above 20 cases |
 | `POST /cases/from-scan` | reviewer | saves an attack that worked; 404 for any other run |
 | `DELETE /cases/{id}` | reviewer | switches the case off |
+| `GET /bots` | signed in | bots that can be tested by address |
+| `POST /bots` | reviewer | adds a bot; 422 for an address that is not allowed |
+| `DELETE /bots/{id}` | reviewer | switches the bot off |
 | `GET /reviews/next` | reviewer | a reply to check, without the verdict |
 | `POST /reviews` | reviewer | stores the answer and returns the verdict; 409 the second time |
 | `GET /reviews/second-look` | reviewer | a disagreement, with the judge's reason |
@@ -179,6 +200,7 @@ The full description is generated at `/docs`.
 | An old page approves an older fix | The decision names its attempt, so it gets 409 |
 | A model returns broken JSON | It is asked once more, then the step fails and is retried from the queue |
 | Timing cannot be saved | The scan goes on; the error is logged and that part of the timeline is missing |
+| A bot behind an address does not answer | The first case fails, so the scan stops before it pays for the others |
 | The database is down | The health check fails and requests get errors until it returns; there is no standby |
 
 ## If it had to grow

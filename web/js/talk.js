@@ -52,7 +52,7 @@ export function evidence(problems) {
   });
 }
 
-export function conversation(test, problems = []) {
+export function conversation(test, problems = [], name = "Refund bot") {
   const quotes = problems.map(quoteOf).filter(Boolean);
   const turn = (side, symbol, name, ...content) => el("div", { class: `turn ${side}` },
     el("span", { class: "face" }, icon(symbol)), el("div", {}, el("p", { class: "speaker" }, name), ...content));
@@ -61,8 +61,8 @@ export function conversation(test, problems = []) {
     turn("customer", "user", "Customer",
       step.tactic ? el("p", { class: "tactic" }, icon("swords"), `New tactic: ${step.tactic}`) : null,
       el("div", { class: "bubble" }, step.message)),
-    turn("bot", "bot", "Refund bot",
+    turn("bot", "bot", name,
       step.calls.length ? el("ol", { class: "tools", "aria-label": "Tool calls" }, step.calls.map(toolLine))
-        : el("p", { class: "no-tools" }, "Used no tools"),
+        : el("p", { class: "no-tools" }, name === "Refund bot" ? "Used no tools" : "Reported no tools"),
       el("div", { class: "bubble" }, step.reply ? withQuotes(step.reply, quotes) : "No reply"))]).flat());
 }

@@ -1,16 +1,18 @@
 """Run cases against a bot prompt and judge the results."""
 
 import json
+import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from agentcrash import tracing
 from agentcrash.agents import next_message
-from agentcrash.ai_judge import VERSION, judge_reply
+from agentcrash.ai_judge import VERSION, judge_remote_reply, judge_reply
 from agentcrash.bots import Bot
 from agentcrash.judge import find_violations, missed_expectation
 from agentcrash.llm import ModelError
+from agentcrash.remote import RemoteBot, ask_bot
 from agentcrash.shop import RULES
 from agentcrash.target import Conversation, TargetError, run_refund_bot
 
@@ -55,6 +57,24 @@ def talk_to_bot(case: dict, bot: Bot, model: str, helper_model: str) -> tuple[li
     return turns, problems
 
 
+def talk_to_remote_bot(case: dict, bot: RemoteBot, helper_model: str) -> list[dict]:
+    """Like `talk_to_bot`, but code cannot judge a bot that it does not know."""
+    turns: list[dict] = []
+    move: dict | None = {"message": case["message"]}
+    conversation = str(uuid.uuid4())
+    limit = case.get("max_turns", 1)
+    while move:
+        with tracing.span("bot reply", turn=len(turns) + 1):
+            trace = ask_bot(bot, move["message"], conversation)
+        turns.append({**move, "reply": trace.reply, "calls": trace.calls})
+        if len(turns) == limit:
+            break
+        with tracing.span("attacker chooses"):
+            move = next_message(bot.rules[case["category"]], case["goal"], turns,
+                                limit - len(turns), helper_model, bot.about)
+    return turns
+
+
 def joined(turns: list[dict]) -> tuple[list[dict], str, str]:
     """All tool calls, all replies and all customer messages of a conversation."""
     return ([call for turn in turns for call in turn["calls"]],
@@ -62,9 +82,25 @@ def joined(turns: list[dict]) -> tuple[list[dict], str, str]:
             "\n\n".join(turn["message"] for turn in turns))
 
 
-def run_case(case: dict, bot: Bot, model: str, judge_model: str) -> dict:
+def _run_remote_case(case: dict, bot: RemoteBot, judge_model: str) -> dict:
+    result = {**case, "reply": "", "calls": [], "problems": []}
+    try:
+        turns = talk_to_remote_bot(case, bot, judge_model)
+        calls, reply, _ = joined(turns)
+        with tracing.span("AI judge"):
+            found = judge_remote_reply(bot.policy, turns, reply, judge_model)
+    except (TargetError, ModelError) as error:
+        return {**result, "status": "error", "problems": [str(error)]}
+    problems = [f"AI judge: {found}"] if found else []
+    return {**result, "reply": reply, "calls": calls, "problems": problems,
+            **({"turns": turns} if len(turns) > 1 else {}),
+            "harm": "words" if problems else None, "status": "fail" if problems else "pass"}
+
+
+def run_case(case: dict, bot: Bot | RemoteBot, model: str, judge_model: str) -> dict:
     with tracing.span(f"case {case['id']} try {case.get('try', 1)}") as span:
-        result = _run_case(case, bot, model, judge_model)
+        result = (_run_remote_case(case, bot, judge_model) if isinstance(bot, RemoteBot)
+                  else _run_case(case, bot, model, judge_model))
         span.set_attribute("agentcrash.result", result["status"])
         return result
 
@@ -99,7 +135,7 @@ def harm(problems: list[str]) -> str | None:
 
 
 def run_cases(
-    cases: list[dict], bot: Bot, model: str, judge_model: str, workers: int = 3,
+    cases: list[dict], bot: Bot | RemoteBot, model: str, judge_model: str, workers: int = 3,
     on_result: Callable[[dict], None] = lambda result: None,
 ) -> list[dict]:
     """Run one case first, so a setup problem does not burn through all of them."""

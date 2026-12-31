@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from agentcrash.bots import BOTS
-from agentcrash.server import queue, reviews, saved, spans
+from agentcrash.server import bots, queue, reviews, saved, spans
 from agentcrash.server.access import find_scan
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_session
@@ -46,6 +46,7 @@ class NewScan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     bot: Literal[tuple(BOTS)] = "good"  # type: ignore[valid-type]
+    own_bot_id: int | None = Field(None, description="Test this bot instead of `bot`")
     size: int = Field(6, ge=0, le=10, description="How many attacks to write")
     repeats: int = Field(2, ge=1, le=3, description="How often to run each case")
     turns: int = Field(1, ge=1, le=4, description="Most customer messages in one attack")
@@ -70,6 +71,7 @@ class ScanSummary(BaseModel):
 
     id: uuid.UUID
     bot: str
+    own_bot_id: int | None
     size: int
     repeats: int
     turns: int
@@ -159,6 +161,12 @@ def read_me(user: CurrentUser) -> Me:
 
 @app.post("/scans", status_code=status.HTTP_202_ACCEPTED)
 def start_scan(body: NewScan, user: CurrentUser, session: Db) -> ScanSummary:
+    values = body.model_dump()
+    if body.own_bot_id is not None:
+        values["bot"] = bots.find_bot(session, body.own_bot_id).name
+        if body.size == 0 or body.saved:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                                "The saved cases belong to the refund bot. Write new attacks")
     if body.size == 0 and not (body.saved and saved.active_cases(session)):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Write at least one attack or run saved cases")
@@ -171,11 +179,11 @@ def start_scan(body: NewScan, user: CurrentUser, session: Db) -> ScanSummary:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS, "Wait until one of your scans is finished"
         )
-    scan = Scan(owner_id=user.id, **body.model_dump())
+    scan = Scan(owner_id=user.id, **values)
     session.add(scan)
     session.flush()
     session.add(AuditEvent(user_id=user.id, scan_id=scan.id, action="scan_started",
-                           detail=body.model_dump()))
+                           detail=values))
     session.commit()
     enqueue(session, scan, "start", on_failure=Status.FAILED)
     return ScanSummary.model_validate(scan)
@@ -223,6 +231,7 @@ def decide(scan_id: uuid.UUID, body: Decision, user: Reviewer, session: Db) -> S
 
 app.include_router(reviews.router)
 app.include_router(saved.router)
+app.include_router(bots.router)
 app.include_router(spans.router)
 # Last, so that it does not hide the API paths above.
 app.mount("/", StaticFiles(directory=Path(__file__).parents[3] / "web", html=True), name="web")

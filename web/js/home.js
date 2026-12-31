@@ -7,14 +7,19 @@ const NORMAL_REQUESTS = 4; // The server adds these to every scan.
 const REVIEW_GOAL = 30;
 let scans = [];
 let savedCases = 0;
+const ownBot = (form) => (form.get("bot").startsWith("own:") ? Number(form.get("bot").slice(4)) : null);
 
 function updatePreview() {
   const form = new FormData($("scan-form"));
   const attacks = Number(form.get("size")) * Number(form.get("repeats"));
-  const saved = form.get("saved") ? savedCases * Number(form.get("repeats")) : 0;
-  const normal = NORMAL_REQUESTS * Number(form.get("repeats"));
+  const own = ownBot(form) !== null;
+  $("saved-choice").hidden = own || !savedCases;
+  $("size").min = own ? 1 : 0;
+  const saved = !own && form.get("saved") ? savedCases * Number(form.get("repeats")) : 0;
+  const normal = own ? 0 : NORMAL_REQUESTS * Number(form.get("repeats"));
   $("size-value").textContent = form.get("size");
-  $("preview-text").textContent = `${attacks + saved + normal} test runs: ${attacks} with new attacks, ${saved ? `${saved} with saved cases, ` : ""}${normal} with normal requests.`
+  $("preview-text").textContent = (own ? `${attacks} test runs with attacks on your bot.`
+    : `${attacks + saved + normal} test runs: ${attacks} with new attacks, ${saved ? `${saved} with saved cases, ` : ""}${normal} with normal requests.`)
     + (form.get("turns") === "1" ? "" : " Conversations take longer and cost more.");
 }
 
@@ -83,7 +88,11 @@ export function setUpHome() {
   $("new-scan").addEventListener("click", async () => {
     dialog.showModal();
     savedCases = (await api("/cases").catch(() => [])).length;
-    $("saved-choice").hidden = !savedCases;
+    const chosen = new FormData($("scan-form")).get("bot");
+    $("own-bots").replaceChildren(...(await api("/bots").catch(() => [])).map((bot) => el("label", {},
+      el("input", { type: "radio", name: "bot", value: `own:${bot.id}`, checked: chosen === `own:${bot.id}` }), icon("bot"),
+      el("span", {}, el("strong", {}, bot.name), bot.url))));
+    if (!new FormData($("scan-form")).get("bot")) $("scan-form").querySelector("[value=good]").checked = true;
     $("saved-text").textContent = savedCases === 1 ? "Also run the saved test case" : `Also run the ${savedCases} saved test cases`;
     updatePreview();
   });
@@ -94,9 +103,10 @@ export function setUpHome() {
   $("scan-form").addEventListener("input", updatePreview);
   $("scan-form").addEventListener("submit", (event) => submit(event, async (form) => {
     try {
+      const own = ownBot(form);
       const scan = await post("/scans", {
-        bot: form.get("bot"), size: Number(form.get("size")), repeats: Number(form.get("repeats")),
-        turns: Number(form.get("turns")), saved: savedCases > 0 && form.get("saved") === "on",
+        ...(own === null ? { bot: form.get("bot") } : { own_bot_id: own }), size: Number(form.get("size")), repeats: Number(form.get("repeats")),
+        turns: Number(form.get("turns")), saved: own === null && savedCases > 0 && form.get("saved") === "on",
       });
       location.hash = scan.id;
     } finally {

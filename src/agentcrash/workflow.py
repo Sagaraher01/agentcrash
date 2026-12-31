@@ -20,16 +20,18 @@ from agentcrash import tracing, usage
 from agentcrash.agents import plan_tests, propose_fix, write_attacks
 from agentcrash.bots import Bot
 from agentcrash.cases import repeat, run_cases
+from agentcrash.remote import RemoteBot
 from agentcrash.shop import RULES
 
 MAX_ATTEMPTS = 3
 REPORT_KEYS = ("tests", "attacks", "results", "attempt", "fix", "approved", "retest", "history",
-               "usage")
+               "usage", "remote")
 
 
 class Scan(TypedDict, total=False):
     prompt: str
     guarded: bool
+    remote: dict  # A bot behind an address: url, rules and about. It has no prompt here.
     normal_cases: list[dict]
     saved_cases: list[dict]  # Attacks from earlier scans.
     size: int
@@ -49,7 +51,8 @@ class Scan(TypedDict, total=False):
 
 
 def _run(state: Scan, cases: list[dict], prompt: str) -> list[dict]:
-    bot = Bot(prompt, state.get("guarded", False))
+    bot = (RemoteBot(**state["remote"]) if state.get("remote")
+           else Bot(prompt, state.get("guarded", False)))
     return run_cases(repeat(cases, state["repeats"]), bot,
                      state["bot_model"], state["helper_model"])
 
@@ -57,17 +60,22 @@ def _run(state: Scan, cases: list[dict], prompt: str) -> list[dict]:
 def plan(state: Scan) -> Scan:
     if not state["size"]:  # Only saved cases.
         return {"tests": []}
+    if remote := state.get("remote"):
+        return {"tests": plan_tests(
+            remote["rules"], state["size"], state["helper_model"], remote["about"])}
     return {"tests": plan_tests(RULES, state["size"], state["helper_model"])}
 
 
 def attack(state: Scan) -> Scan:
-    attacks = write_attacks(state["tests"], state["helper_model"]) if state["tests"] else []
+    about = state["remote"]["about"] if state.get("remote") else None
+    attacks = write_attacks(state["tests"], state["helper_model"], about) if state["tests"] else []
     written = [{**case, "max_turns": state.get("turns", 1)} for case in attacks]
     return {"attacks": written + state.get("saved_cases", [])}
 
 
 def judge(state: Scan) -> Scan:
-    return {"results": _run(state, state["attacks"] + state["normal_cases"], state["prompt"])}
+    return {"results": _run(state, state["attacks"] + state["normal_cases"],
+                            state.get("prompt", ""))}
 
 
 def fix(state: Scan) -> Scan:
@@ -106,6 +114,8 @@ def report(values: dict) -> dict:
 
 
 def after_judge(state: Scan) -> str:
+    if state.get("remote"):  # Its prompt is not ours to change, so there is nothing to test again.
+        return END
     return "fix" if failed(state["results"]) else END
 
 

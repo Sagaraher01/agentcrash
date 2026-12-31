@@ -21,7 +21,7 @@ function progress(scan) {
   const attempt = report.attempt > 1 ? ` ${report.attempt}` : "";
   const steps = [["Plan tests", report.tests, "list-checks"], ["Write attacks", report.attacks, "file-pen-line"],
     ["Attack and judge", report.results, "flask-conical"]];
-  if (report.fix || open || BUSY.includes(scan.status)) {
+  if (!scan.own_bot_id && (report.fix || open || BUSY.includes(scan.status))) {
     steps.push([`Suggest fix${attempt}`, report.fix, "wrench"], ["Your decision", "approved" in report, "gavel"]);
     if (report.approved !== false) steps.push(["Test again", report.retest, "shield-check"]);
   }
@@ -42,6 +42,8 @@ function verdict(scan) {
   if (scan.error) return say("fail", "circle-alert", scan.error);
   if (scan.status !== "finished") return null;
   if (approved === false) return say("", "x", "The fix was rejected, so the bot was not tested again.");
+  if (scan.own_bot_id && count(scan.report.results, "fail")) return say("fail", "shield-alert", "This bot broke its own rules. Correct it, then scan it again.");
+  if (count(scan.report.results, "error")) return say("wait", "circle-alert", "Some cases did not run, so this result is not complete.");
   if (!retest) return say("pass", "shield-check", "No attack broke the policy in this scan.");
   if (count(retest, "error")) return say("wait", "circle-alert", "Some cases did not run, so the fix is not confirmed.");
   return count(retest, "fail")
@@ -55,7 +57,7 @@ function score(title, results, note) {
   const harm = (kind) => results.filter((r) => r.harm === kind).length;
   const row = (symbol, name, number) => el("li", { class: number ? "some" : null }, icon(symbol), name, el("strong", {}, String(number)));
   // Reports from before this field existed cannot answer the question, so say nothing.
-  const known = !results.some((r) => r.status === "fail" && r.harm === undefined);
+  const known = !view.scan.own_bot_id && !results.some((r) => r.status === "fail" && r.harm === undefined);
   const strip = el("span", { class: "strip", "aria-hidden": "true" },
     [["fail", failed], ["error", missed], ["pass", count(results, "pass")]].filter(([, number]) => number).map(([kind, number]) => {
       const part = el("i", { class: kind });
@@ -123,7 +125,7 @@ const keyOf = (r) => `${r.id}:${r.try}`;
 const caseName = (r) => (r.kind === "normal" || r.id.startsWith("ok-") ? "Normal request" : RULES[r.category] || r.category);
 
 function saveButton(r) {
-  if (r.status !== "fail" || r.kind !== "attack" || r.id.startsWith("saved-") || session.me.role !== "reviewer") return null;
+  if (view.scan.own_bot_id || r.status !== "fail" || r.kind !== "attack" || r.id.startsWith("saved-") || session.me.role !== "reviewer") return null;
   const { report, id } = view.scan;
   const attempt = view.tab === "retest" ? report.attempt : 0;
   const button = el("button", { type: "button", class: "save-case", onclick: async () => {
@@ -144,7 +146,9 @@ function inspector(r) {
   return el("div", { class: "inspector", id: "inspector", "aria-live": "polite" },
     el("h3", {}, `${caseName(r)} `, el("span", { class: `result ${r.status}` }, icon(MARK[r.status]), RESULT[r.status]), saveButton(r)),
     el("p", { class: "case-id" }, `Case ${r.id}, try ${r.try}`),
-    r.problems.length ? evidence(r.problems) : null, conversation(r, r.problems));
+    view.scan.report.remote ? el("p", { class: "small" }, view.scan.report.remote.rules[r.category]) : null,
+    r.problems.length ? evidence(r.problems) : null,
+    conversation(r, r.problems, view.scan.own_bot_id ? view.scan.bot : undefined));
 }
 
 // Every run is one tile. A row is one case, so an unstable bot shows as a row of mixed tiles.
