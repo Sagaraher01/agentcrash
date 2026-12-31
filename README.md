@@ -28,6 +28,7 @@ for scans, users and the saved workflow state.
 - A reviewer can check the AI judge: they read a reply, decide, and only then see the verdict.
 - Every scan shows its model calls, tokens and cost.
 - An attack that worked can be saved as a test case, and later scans run it again.
+- A person can also talk to a bot live and see each tool call and broken rule.
 - A bot of your own can be tested by its web address and its written rules.
 - A pull request that changes the released bot is blocked until a new crash test has passed.
 - A timeline shows which step, test or model call took the time.
@@ -80,7 +81,7 @@ with `./scripts/dev.sh bot <name>` and add `http://my-bot:9000/chat` on the page
 | [Security](docs/security.md) | threats, answers, known gaps |
 | [Testing](docs/testing.md) | tests, evaluation results and their limits |
 | [Runbook](docs/runbook.md) | run, fix and remove it on AWS |
-| [Decisions](docs/adr) | 11 records with the rejected options |
+| [Decisions](docs/adr) | 12 records with the rejected options |
 
 ## Status
 

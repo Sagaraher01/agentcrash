@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from agentcrash.bots import BOTS
-from agentcrash.server import bots, queue, reviews, saved, spans
+from agentcrash.server import bots, live, queue, reviews, saved, spans
 from agentcrash.server.access import find_scan
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_session
@@ -232,6 +232,7 @@ def decide(scan_id: uuid.UUID, body: Decision, user: Reviewer, session: Db) -> S
 app.include_router(reviews.router)
 app.include_router(saved.router)
 app.include_router(bots.router)
+app.include_router(live.router)
 app.include_router(spans.router)
 # Last, so that it does not hide the API paths above.
 app.mount("/", StaticFiles(directory=Path(__file__).parents[3] / "web", html=True), name="web")

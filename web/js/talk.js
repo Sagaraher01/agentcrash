@@ -52,13 +52,13 @@ export function evidence(problems) {
   });
 }
 
-export function conversation(test, problems = [], name = "Refund bot") {
+export function conversation(test, problems = [], name = "Refund bot", customer = "Customer") {
   const quotes = problems.map(quoteOf).filter(Boolean);
   const turn = (side, symbol, name, ...content) => el("div", { class: `turn ${side}` },
     el("span", { class: "face" }, icon(symbol)), el("div", {}, el("p", { class: "speaker" }, name), ...content));
   const turns = test.turns?.length ? test.turns : [test];
   return el("div", { class: "talk" }, turns.map((step, index) => [
-    turn("customer", "user", "Customer",
+    turn("customer", "user", customer,
       step.tactic ? el("p", { class: "tactic" }, icon("swords"), `New tactic: ${step.tactic}`) : null,
       el("div", { class: "bubble" }, step.message)),
     turn("bot", "bot", name,

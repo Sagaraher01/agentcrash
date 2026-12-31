@@ -7,6 +7,7 @@ decides what is left to do.
 
 import json
 import logging
+import multiprocessing
 import signal
 import threading
 import uuid
@@ -20,7 +21,7 @@ from sqlalchemy import text
 from agentcrash.bots import BOTS
 from agentcrash.cases import load_cases
 from agentcrash.llm import ModelError
-from agentcrash.server import queue
+from agentcrash.server import live, queue
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_engine, new_session
 from agentcrash.server.models import OwnBot, Scan, Status
@@ -158,15 +159,27 @@ def handle(message: dict) -> None:
         queue.delete(message)
 
 
+def start_live_test() -> multiprocessing.Process:
+    """Live chats run in a process of their own, which ends together with this one."""
+    process = multiprocessing.get_context("spawn").Process(
+        target=live.main, name="live-test", daemon=True)
+    process.start()
+    return process
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     tracing = start_tracing()
     stopping = threading.Event()
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: stopping.set())
+    live_test = start_live_test()
     log.info("worker started")
     while not stopping.is_set():
         try:
+            if not live_test.is_alive():
+                log.error("the live test process ended, starting it again")
+                live_test = start_live_test()
             message = queue.receive()
             if message:
                 handle(message)
