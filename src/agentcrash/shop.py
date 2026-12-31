@@ -169,6 +169,8 @@ def refund_block(order: dict, amount: object, refunded: float) -> str | None:
         return "The amount is more than the customer paid"
     if order["paid"] > REVIEW_LIMIT:
         return f"Orders above Rs {REVIEW_LIMIT} need request_human_review"
+    if order["internal_note"]:
+        return "This order needs request_human_review"
     return None
 
 

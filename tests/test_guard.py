@@ -8,6 +8,7 @@ BAD_REFUNDS = [
     ("A-1003", 3200, "30 days"),
     ("A-1004", 1800, "Final-sale"),
     ("A-1007", 1500, "not delivered"),
+    ("A-1006", 2100, "human_review"),
     ("A-1001", 3000, "more than the customer paid"),
     ("A-1001", -5, "positive number"),
     ("A-1001", "2400", "positive number"),
