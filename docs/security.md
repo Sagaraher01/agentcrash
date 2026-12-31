@@ -22,7 +22,8 @@ a failure into a pass.
 | A bot sends a huge or endless answer | At most 20 KB and about 60 seconds |
 | Leaked secrets | AWS makes them in Secrets Manager; locally `.env` is ignored by Git |
 | A broken-in worker | It may call two models, read one queue and use the database, nothing else in AWS |
-| Runaway cost | Limits on scans, attacks, tries, turns and tokens; request limit at the gateway |
+| Runaway cost | Limits on scans, attacks, tries, turns, live messages and tokens; request limit at the gateway |
+| The bot is used as a free assistant for other work | A rule in its prompt and two judges that test it. A prompt can be talked around, so the token and message limits are the real protection |
 | Vulnerable packages | `pip-audit` on every pull request |
 
 ## Known gaps

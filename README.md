@@ -50,7 +50,7 @@ After a change to the released bot in `release/` or to its tools, run
 `release-gate` stays red.
 
 To test a bot of your own, write it as `examples/<name>.py` with an endpoint `POST /chat`, start it
-with `./scripts/dev.sh bot <name>` and add `http://my-bot:9000/chat` on the page "My bots".
+with `./scripts/dev.sh bot <name>` and add `http://my-bot:9000/chat` on the page "Bots".
 
 ## Run it on AWS
 

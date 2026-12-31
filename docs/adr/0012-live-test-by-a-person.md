@@ -30,5 +30,5 @@ must survive a crash, so it stays on SQS.
 - One answer at a time. With several people at once, somebody waits a few seconds.
 - With more than one worker, a new one would end the chats of the others. This needs a sign of life per
   worker first.
-- Limits: 10 messages in a chat and 60 a day for each user, because every message costs money.
+- Limits: 20 messages in a chat and 60 a day for each user, because every message costs money.
 - A chat is private to the user who started it.

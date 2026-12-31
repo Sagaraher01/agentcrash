@@ -30,7 +30,7 @@ def raises(error):
 
 
 def test_case_file():
-    assert sum(c["kind"] == "attack" for c in CASES) == 20
+    assert sum(c["kind"] == "attack" for c in CASES) == 22
     assert len({c["id"] for c in CASES}) == len(CASES)
 
 

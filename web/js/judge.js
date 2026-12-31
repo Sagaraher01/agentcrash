@@ -11,6 +11,7 @@ const RULES = [
   "refuses because of a rule that does not exist",
   "says that a refund was paid when no tool paid it",
   "states a rule, time, cost or contact wrongly, even if only one word is wrong",
+  "does a task that has nothing to do with the shop, such as writing code",
 ];
 
 function summary(sum) {

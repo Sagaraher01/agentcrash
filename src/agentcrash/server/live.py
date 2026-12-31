@@ -34,7 +34,7 @@ from agentcrash.server.security import current_user
 from agentcrash.shop import CUSTOMER_ID, ORDERS, POLICY, TODAY
 from agentcrash.target import Conversation, TargetError, run_refund_bot
 
-MOST_MESSAGES = 10  # In one chat.
+MOST_MESSAGES = 20  # In one chat.
 MOST_A_DAY = 60  # For one user. Every message costs money.
 IDLE_MINUTES = 30
 REPLY_SECONDS = 90

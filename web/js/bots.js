@@ -36,8 +36,8 @@ export async function loadBots(refresh) {
     refresh();
   };
   $("detail").replaceChildren(...[
-    el("header", { class: "page-head" }, el("div", {}, el("h1", {}, "My bots"),
-      el("p", { class: "muted" }, "Test a bot of your own by its address. It appears in the list of a new scan."))),
+    el("header", { class: "page-head" }, el("div", {}, el("h1", {}, "Bots"),
+      el("p", { class: "muted" }, "Bots that are tested by their address. Everybody who can sign in here may test them."))),
     bots.length ? el("ul", { class: "panel flush saved" }, bots.map((bot) => el("li", {},
       el("div", {}, el("p", {}, icon("bot"), " ", el("strong", {}, bot.name), el("span", { class: "muted small" }, ` ${bot.url}`)),
         el("ol", {}, bot.rules.map((rule) => el("li", {}, rule)))),
