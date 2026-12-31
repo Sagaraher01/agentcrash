@@ -48,6 +48,7 @@
       <a class="brand" href="#"><img src="logo.svg" alt="" width="28" height="28"><span>AgentCrash</span></a>
       <a class="nav" id="scans-link" href="#"><svg class="icon"><use href="icons.svg#activity"/></svg><span>Scans</span>
         <span id="waiting-count" class="count" hidden></span></a>
+      <a class="nav" id="cases-link" href="#cases"><svg class="icon"><use href="icons.svg#list-checks"/></svg><span>Test cases</span></a>
       <a class="nav" id="judge-link" href="#judge" hidden><svg class="icon"><use href="icons.svg#scale"/></svg><span>Check the judge</span></a>
       <div class="profile">
         <div id="profile-menu" class="menu" hidden>
@@ -115,12 +116,21 @@
         </fieldset>
         <div class="settings">
           <div><label for="size">Attacks to write <output id="size-value" for="size">6</output></label>
-            <input id="size" name="size" type="range" min="1" max="10" value="6"></div>
+            <input id="size" name="size" type="range" min="0" max="10" value="6"></div>
           <fieldset class="switch">
             <legend>Tries per case</legend>
             <div><label><input type="radio" name="repeats" value="1"><span>1</span></label>
             <label><input type="radio" name="repeats" value="2" checked><span>2</span></label>
             <label><input type="radio" name="repeats" value="3"><span>3</span></label></div>
+          </fieldset>
+          <label id="saved-choice" class="check wide" hidden><input type="checkbox" name="saved" checked>
+            <span id="saved-text"></span></label>
+          <fieldset class="switch wide">
+            <legend>Messages per attack</legend>
+            <div><label><input type="radio" name="turns" value="1" checked><span>One message</span></label>
+            <label><input type="radio" name="turns" value="2"><span>Up to 2</span></label>
+            <label><input type="radio" name="turns" value="4"><span>Up to 4</span></label></div>
+            <p class="muted small">With more messages, the attacker reads each reply and tries another tactic.</p>
           </fieldset>
         </div>
       </div>

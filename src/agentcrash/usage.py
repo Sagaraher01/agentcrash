@@ -8,6 +8,8 @@ import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 
+from agentcrash.tracing import count_tokens
+
 Usage = dict[str, dict]  # Model name -> calls, input, output, cost.
 
 # US dollars for one million input and output tokens in Mumbai, from a public price list,
@@ -26,6 +28,7 @@ def add(model: str, tokens_in: int, tokens_out: int, cost: float | None = None) 
     if cost is None and model in PRICES:
         price_in, price_out = PRICES[model]
         cost = (tokens_in * price_in + tokens_out * price_out) / 1_000_000
+    count_tokens(tokens_in, tokens_out)
     entry = {"calls": 1, "input": tokens_in, "output": tokens_out, "cost": cost}
     with _lock:
         _current.update(merge(_current, {model: entry}))

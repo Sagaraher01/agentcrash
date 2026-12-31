@@ -1,6 +1,7 @@
 // Sign-in, navigation and polling.
 
 import { $, api, notice, session, submit } from "./core.js";
+import { loadCases } from "./cases.js";
 import { loadScans, setUpHome } from "./home.js";
 import { loadJudge, setUpJudgeKeys } from "./judge.js";
 import { forgetScan, loadScan } from "./scan.js";
@@ -19,17 +20,19 @@ function show(page) {
   $("sign-in").hidden = page !== "sign-in";
   $("app").hidden = page === "sign-in";
   for (const name of ["home", "detail"]) $(name).hidden = page !== name;
-  const judge = location.hash === "#judge";
+  const { hash } = location;
   $("judge-link").hidden = !session.me || session.me.role !== "reviewer";
-  $("judge-link").toggleAttribute("data-current", judge);
-  $("scans-link").toggleAttribute("data-current", !judge);
+  $("judge-link").toggleAttribute("data-current", hash === "#judge");
+  $("cases-link").toggleAttribute("data-current", hash === "#cases");
+  $("scans-link").toggleAttribute("data-current", !["#judge", "#cases"].includes(hash));
 }
 
 async function refresh() {
   clearTimeout(timer);
   const id = location.hash.slice(1);
   try {
-    const busy = id === "judge" ? await loadJudge(refreshFromTop) : id ? await loadScan(id) : await loadScans();
+    const busy = id === "judge" ? await loadJudge(refreshFromTop) : id === "cases" ? await loadCases(refreshFromTop)
+      : id ? await loadScan(id) : await loadScans();
     if (session.me && busy) timer = setTimeout(refresh, 4000);
   } catch (error) {
     notice(error.message);

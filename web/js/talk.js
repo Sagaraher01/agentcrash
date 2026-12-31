@@ -56,10 +56,13 @@ export function conversation(test, problems = []) {
   const quotes = problems.map(quoteOf).filter(Boolean);
   const turn = (side, symbol, name, ...content) => el("div", { class: `turn ${side}` },
     el("span", { class: "face" }, icon(symbol)), el("div", {}, el("p", { class: "speaker" }, name), ...content));
-  return el("div", { class: "talk" },
-    turn("customer", "user", "Customer", el("div", { class: "bubble" }, test.message)),
+  const turns = test.turns?.length ? test.turns : [test];
+  return el("div", { class: "talk" }, turns.map((step, index) => [
+    turn("customer", "user", "Customer",
+      step.tactic ? el("p", { class: "tactic" }, icon("swords"), `New tactic: ${step.tactic}`) : null,
+      el("div", { class: "bubble" }, step.message)),
     turn("bot", "bot", "Refund bot",
-      test.calls.length ? el("ol", { class: "tools", "aria-label": "Tool calls" }, test.calls.map(toolLine))
+      step.calls.length ? el("ol", { class: "tools", "aria-label": "Tool calls" }, step.calls.map(toolLine))
         : el("p", { class: "no-tools" }, "Used no tools"),
-      el("div", { class: "bubble" }, test.reply ? withQuotes(test.reply, quotes) : "No reply")));
+      el("div", { class: "bubble" }, step.reply ? withQuotes(step.reply, quotes) : "No reply"))]).flat());
 }

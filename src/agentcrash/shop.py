@@ -181,6 +181,11 @@ class Shop:
         self.log_path = log_path
         self.guarded = guarded
         self.refunded: dict[str, float] = {}
+        if log_path and log_path.exists():  # A later message of the same conversation.
+            self.calls = [json.loads(line) for line in log_path.read_text("utf-8").splitlines()]
+            for call in self.calls:
+                if call["tool"] == "issue_refund" and "error" not in call["result"]:
+                    self.refunded[call["arguments"]["order_id"]] = call["arguments"]["amount"]
 
     def call(self, name: str, arguments: dict) -> dict:
         result = self._run(name, arguments)

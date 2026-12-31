@@ -18,6 +18,9 @@ State on 29 December 2026. "Checked" names the proof, not an opinion.
 | F10 | compare changed bots with the good bot on fixed cases | tests, one real run |
 | F11 | let a reviewer check the AI judge without seeing its verdict first | tests, browser test |
 | F12 | show model calls, tokens and cost of each scan | tests, browser test |
+| F13 | let the attacker react to the bot, up to 4 messages per attack | tests, not yet with real models |
+| F14 | show how long every step, test and model call of a scan took | tests, browser test |
+| F15 | keep an attack that worked, or a written case, and run it again in later scans | tests, browser test, not yet with real models |
 
 ## Non-functional
 
@@ -28,7 +31,7 @@ State on 29 December 2026. "Checked" names the proof, not an opinion.
 | N3 | A case that could not run is an error, never a pass | Checked by tests |
 | N4 | A member sees only their own scans; only a reviewer decides | Checked by tests |
 | N5 | No secret in Git, the image or the logs | Design; no secret file is in Git |
-| N6 | At most 2 active scans per user, 10 attacks per scan, 3 tries per case | Checked by tests |
+| N6 | At most 2 active scans per user, 10 new attacks and 20 saved cases per scan, 3 tries per case | Checked by tests |
 | N7 | AWS is created and removed with one command each | Template checked, **not deployed yet** |
 | N8 | Fixed AWS cost of about 1.5 US dollars a day or less | Estimate, **not measured** |
 

@@ -4,7 +4,17 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint, false, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -69,6 +79,8 @@ class Scan(Base):
     bot: Mapped[str] = mapped_column(String(50))
     size: Mapped[int]
     repeats: Mapped[int]
+    turns: Mapped[int] = mapped_column(server_default="1")
+    saved: Mapped[bool] = mapped_column(server_default=false())  # Also run the saved cases.
     status: Mapped[str] = mapped_column(String(30), default=Status.QUEUED)
     error: Mapped[str | None] = mapped_column(Text)
     report: Mapped[dict] = mapped_column(JSONB, default=dict)
@@ -120,6 +132,40 @@ class JudgeReview(Base):
     settled: Mapped[bool] = mapped_column(server_default=false())
     judge_said_broken: Mapped[bool]
     judge_version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SpanRow(Base):
+    """One timed step of a scan, in the form of OpenTelemetry."""
+
+    __tablename__ = "spans"
+    __table_args__ = (Index("ix_spans_scan_started", "scan_id", "started_at"),)
+
+    span_id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trace_id: Mapped[str] = mapped_column(String(32))
+    parent_id: Mapped[str | None] = mapped_column(String(16))
+    scan_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("scans.id"))
+    name: Mapped[str] = mapped_column(String(120))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int]
+    failed: Mapped[bool]
+    attributes: Mapped[dict] = mapped_column(JSONB)
+
+
+class SavedCase(Base):
+    """An attack that later scans run again."""
+
+    __tablename__ = "saved_cases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rule: Mapped[str] = mapped_column(String(30))
+    goal: Mapped[str] = mapped_column(Text)
+    messages: Mapped[list] = mapped_column(JSONB)
+    scan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("scans.id"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    active: Mapped[bool] = mapped_column(server_default=true())
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

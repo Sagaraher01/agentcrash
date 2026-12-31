@@ -24,6 +24,8 @@ from agentcrash.server import queue
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_engine, new_session
 from agentcrash.server.models import Scan, Status
+from agentcrash.server.saved import active_cases, as_attacks
+from agentcrash.server.spans import scan_span, start_tracing
 from agentcrash.target import TargetError
 from agentcrash.workflow import build_workflow, report
 
@@ -78,9 +80,12 @@ def next_input(
     """Decide from the saved state what is left: (is there work, input for the workflow)."""
     if not snapshot.values:
         settings = get_settings()
+        with new_session() as session:
+            saved_cases = as_attacks(active_cases(session)) if scan.saved else []
         cases = [c for c in load_cases(settings.case_file) if c["kind"] == "normal"]
         return True, {"prompt": BOTS[scan.bot].prompt,
                       "guarded": BOTS[scan.bot].guarded, "size": scan.size, "repeats": scan.repeats,
+                      "turns": scan.turns, "saved_cases": saved_cases,
                       "normal_cases": cases, "bot_model": settings.bot_model,
                       "helper_model": settings.helper_model}
     if snapshot.interrupts:
@@ -107,9 +112,10 @@ def run_scan(scan_id: uuid.UUID, action: str, attempt: int) -> None:
         work, value = next_input(scan, action, attempt, workflow.get_state(config))
         if work:
             save(scan_id, status=Status.RUNNING, error=None)
-            for step in workflow.stream(value, config, stream_mode="updates"):
-                log.info("scan %s finished %s", scan_id, ", ".join(step))
-                save(scan_id, report=read_report(workflow, config))  # Shows progress.
+            with scan_span(scan_id, action):
+                for step in workflow.stream(value, config, stream_mode="updates"):
+                    log.info("scan %s finished %s", scan_id, ", ".join(step))
+                    save(scan_id, report=read_report(workflow, config))  # Shows progress.
         snapshot = workflow.get_state(config)
         save(scan_id, error=None,
              status=Status.WAITING if snapshot.interrupts else Status.FINISHED,
@@ -142,6 +148,7 @@ def handle(message: dict) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    tracing = start_tracing()
     stopping = threading.Event()
     for name in (signal.SIGTERM, signal.SIGINT):
         signal.signal(name, lambda *_: stopping.set())
@@ -154,6 +161,7 @@ def main() -> None:
         except Exception:
             log.exception("worker loop error")
             stopping.wait(5)
+    tracing.shutdown()  # Saves the last spans.
     log.info("worker stopped")
 
 

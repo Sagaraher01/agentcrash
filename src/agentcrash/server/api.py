@@ -15,7 +15,8 @@ from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from agentcrash.bots import BOTS
-from agentcrash.server import queue, reviews
+from agentcrash.server import queue, reviews, saved, spans
+from agentcrash.server.access import find_scan
 from agentcrash.server.config import get_settings
 from agentcrash.server.db import get_session
 from agentcrash.server.models import ACTIVE, AuditEvent, Role, Scan, SignInFailure, Status, User
@@ -45,8 +46,10 @@ class NewScan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     bot: Literal[tuple(BOTS)] = "good"  # type: ignore[valid-type]
-    size: int = Field(6, ge=1, le=10, description="How many attacks to write")
+    size: int = Field(6, ge=0, le=10, description="How many attacks to write")
     repeats: int = Field(2, ge=1, le=3, description="How often to run each case")
+    turns: int = Field(1, ge=1, le=4, description="Most customer messages in one attack")
+    saved: bool = Field(False, description="Also run the saved test cases")
 
 
 class Decision(BaseModel):
@@ -69,6 +72,8 @@ class ScanSummary(BaseModel):
     bot: str
     size: int
     repeats: int
+    turns: int
+    saved: bool
     status: Status
     error: str | None
     created_at: datetime
@@ -79,14 +84,6 @@ class ScanSummary(BaseModel):
 
 class ScanDetail(ScanSummary):
     report: dict
-
-
-def find_scan(session: Session, scan_id: uuid.UUID, user: User) -> Scan:
-    scan = session.get(Scan, scan_id)
-    # The same answer for "missing" and "not yours", so IDs of other users are not confirmed.
-    if scan is None or (scan.owner_id != user.id and user.role != Role.REVIEWER):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Scan not found")
-    return scan
 
 
 def enqueue(
@@ -162,6 +159,9 @@ def read_me(user: CurrentUser) -> Me:
 
 @app.post("/scans", status_code=status.HTTP_202_ACCEPTED)
 def start_scan(body: NewScan, user: CurrentUser, session: Db) -> ScanSummary:
+    if body.size == 0 and not (body.saved and saved.active_cases(session)):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Write at least one attack or run saved cases")
     # Lock the user's row, so two requests at once cannot both pass the limit.
     session.execute(select(User.id).where(User.id == user.id).with_for_update())
     active = session.scalar(
@@ -222,5 +222,7 @@ def decide(scan_id: uuid.UUID, body: Decision, user: Reviewer, session: Db) -> S
 
 
 app.include_router(reviews.router)
+app.include_router(saved.router)
+app.include_router(spans.router)
 # Last, so that it does not hide the API paths above.
 app.mount("/", StaticFiles(directory=Path(__file__).parents[3] / "web", html=True), name="web")

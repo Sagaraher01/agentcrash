@@ -1,7 +1,10 @@
 import pytest
 from botocore.exceptions import ClientError, EndpointConnectionError
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from agentcrash import bedrock, llm, usage
+from agentcrash import bedrock, llm, tracing, usage
 from agentcrash.bots import BOTS
 from agentcrash.target import TargetError, run_refund_bot
 
@@ -110,3 +113,18 @@ def test_tokens_and_cost_are_counted(play):
     assert used["unknown-model"]["cost"] is None
     assert usage.merge(used, used)["unknown-model"] == {
         "calls": 2, "input": 200, "output": 20, "cost": None}
+
+
+def test_model_and_tool_calls_are_timed_with_their_tokens(play):
+    memory = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(memory))
+    tracing.use(provider)
+    try:
+        play(use("get_order", {"order_id": "A-1001"}), say("Hello."))
+        run_refund_bot("x", BOTS["good"], "m")
+    finally:
+        tracing.use(None)
+    spans = memory.get_finished_spans()
+    assert [s.name for s in spans] == ["chat m", "execute_tool get_order", "chat m"]
+    assert spans[0].attributes["gen_ai.usage.input_tokens"] == 100

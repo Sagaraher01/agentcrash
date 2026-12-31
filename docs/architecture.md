@@ -45,14 +45,14 @@ completely: no process waits. The decision arrives as a new queue message and co
 | Part | Job | Why it is separate |
 |---|---|---|
 | Planner | picks rules and a goal for each test | its answer is checked against the known rules |
-| Attacker | writes one message per test | must return exactly as many messages as tests |
+| Attacker | writes the first message of each test. With more than one message allowed, it reads every reply and chooses the next message or gives up | sees the goal, the conversation and its earlier tactics |
 | Bot under test | answers and calls the shop tools | runs in its own loop, at most 8 turns |
 | Code judge | checks tool calls and exact secrets | free, and the same answer every time |
 | AI judge | checks what the reply says | asked only when the code judge found nothing |
 | Fixer | adds text to the prompt | can only add, never edit, and never names a test order |
 
-These are narrow model calls in a fixed order, not free agents that talk to each other. Only the
-bot under test chooses its own next step. A fixed order is easier to test and its cost is known.
+The steps of a scan run in a fixed order, which is easier to test and to price. Two parts choose their
+own next step: the bot under test, and the attacker during a conversation. Both have a hard limit.
 
 ## Data
 
@@ -73,6 +73,8 @@ erDiagram
         string bot
         int size
         int repeats
+        int turns
+        bool saved
         string status
         text error
         jsonb report
@@ -97,6 +99,29 @@ erDiagram
         bool settled
         int judge_version
     }
+    scans ||--o{ spans : timed
+    spans {
+        string span_id PK
+        string trace_id
+        string parent_id
+        uuid scan_id FK
+        string name
+        timestamp started_at
+        int duration_ms
+        bool failed
+        jsonb attributes
+    }
+    scans |o--o{ saved_cases : source
+    users ||--o{ saved_cases : saved
+    saved_cases {
+        int id PK
+        string rule
+        text goal
+        jsonb messages
+        uuid scan_id FK
+        uuid created_by FK
+        bool active
+    }
     sign_in_failures {
         int id PK
         string who
@@ -106,7 +131,8 @@ erDiagram
 
 - `report` is JSON, because it is always read as a whole and its shape follows the workflow.
   Values that we filter or lock on (`status`, `owner_id`) are columns.
-- Indexes: `scans (owner_id, created_at)` for the list, `audit_events (scan_id)`, and
+- Indexes: `scans (owner_id, created_at)` for the list, `audit_events (scan_id)`,
+  `spans (scan_id, started_at)`, and
   `sign_in_failures (who, created_at)` for the sign-in limit.
 - LangGraph owns the `checkpoint*` tables. Alembic owns the rest and leaves them alone.
 
@@ -126,7 +152,12 @@ is unknown, the page says so and shows no total.
 | `POST /scans` | signed in | 202 and the scan; 429 with 2 active scans |
 | `GET /scans` | signed in | own scans, or all for a reviewer |
 | `GET /scans/{id}` | owner or reviewer | the report; 404 also for a scan of somebody else |
+| `GET /scans/{id}/trace` | owner or reviewer | the timing of every step, test and model call |
 | `POST /scans/{id}/decision` | reviewer | 202; 409 if this fix is not waiting any more |
+| `GET /cases` | signed in | the saved test cases |
+| `POST /cases` | reviewer | saves a written case; 409 for a copy or above 20 cases |
+| `POST /cases/from-scan` | reviewer | saves an attack that worked; 404 for any other run |
+| `DELETE /cases/{id}` | reviewer | switches the case off |
 | `GET /reviews/next` | reviewer | a reply to check, without the verdict |
 | `POST /reviews` | reviewer | stores the answer and returns the verdict; 409 the second time |
 | `GET /reviews/second-look` | reviewer | a disagreement, with the judge's reason |
@@ -147,6 +178,7 @@ The full description is generated at `/docs`.
 | Two reviewers decide at once | One database statement checks and changes the status, so one gets 409 |
 | An old page approves an older fix | The decision names its attempt, so it gets 409 |
 | A model returns broken JSON | It is asked once more, then the step fails and is retried from the queue |
+| Timing cannot be saved | The scan goes on; the error is logged and that part of the timeline is missing |
 | The database is down | The health check fails and requests get errors until it returns; there is no standby |
 
 ## If it had to grow

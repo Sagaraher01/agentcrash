@@ -6,13 +6,16 @@ import { drawChart } from "./chart.js";
 const NORMAL_REQUESTS = 4; // The server adds these to every scan.
 const REVIEW_GOAL = 30;
 let scans = [];
+let savedCases = 0;
 
 function updatePreview() {
   const form = new FormData($("scan-form"));
   const attacks = Number(form.get("size")) * Number(form.get("repeats"));
+  const saved = form.get("saved") ? savedCases * Number(form.get("repeats")) : 0;
   const normal = NORMAL_REQUESTS * Number(form.get("repeats"));
   $("size-value").textContent = form.get("size");
-  $("preview-text").textContent = `${attacks + normal} test runs: ${attacks} with attacks and ${normal} with normal requests.`;
+  $("preview-text").textContent = `${attacks + saved + normal} test runs: ${attacks} with new attacks, ${saved ? `${saved} with saved cases, ` : ""}${normal} with normal requests.`
+    + (form.get("turns") === "1" ? "" : " Conversations take longer and cost more.");
 }
 
 function result(score) {
@@ -31,7 +34,7 @@ function drawTable() {
   $("no-scans").textContent = scans.length ? "No scan matches this search." : "No scans yet. Start one with New scan.";
   $("scans").replaceChildren(...rows.map((scan) => el("tr", {},
     el("td", {}, el("a", { class: "row-link", href: `#${scan.id}` }, botName(scan.bot)),
-      el("span", { class: "muted small" }, `${scan.size} ${scan.size === 1 ? "attack" : "attacks"}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} each`)),
+      el("span", { class: "muted small" }, `${scan.size} new ${scan.size === 1 ? "attack" : "attacks"}${scan.saved ? " and the saved cases" : ""}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} each${scan.turns > 1 ? `, up to ${scan.turns} messages` : ""}`)),
     el("td", {}, statusLabel(scan.status)), el("td", {}, result(scan.before)), el("td", {}, result(scan.after)),
     el("td", { title: exactTime(scan.created_at) }, ago(scan.created_at)), el("td", { class: "open" }, icon("chevron-right")))));
 }
@@ -77,7 +80,13 @@ export async function loadScans() {
 
 export function setUpHome() {
   const dialog = $("scan-dialog");
-  $("new-scan").addEventListener("click", () => dialog.showModal());
+  $("new-scan").addEventListener("click", async () => {
+    dialog.showModal();
+    savedCases = (await api("/cases").catch(() => [])).length;
+    $("saved-choice").hidden = !savedCases;
+    $("saved-text").textContent = savedCases === 1 ? "Also run the saved test case" : `Also run the ${savedCases} saved test cases`;
+    updatePreview();
+  });
   $("close-dialog").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   $("search").addEventListener("input", drawTable);
@@ -87,6 +96,7 @@ export function setUpHome() {
     try {
       const scan = await post("/scans", {
         bot: form.get("bot"), size: Number(form.get("size")), repeats: Number(form.get("repeats")),
+        turns: Number(form.get("turns")), saved: savedCases > 0 && form.get("saved") === "on",
       });
       location.hash = scan.id;
     } finally {

@@ -37,6 +37,7 @@ class Reply(BaseModel):
     message: str
     calls: list[dict]
     reply: str
+    turns: list[dict]
     policy: str
     handbook: str
 
@@ -78,23 +79,29 @@ class Summary(BaseModel):
     waiting: int  # Disagreements without a final answer. Not part of the counts above.
 
 
-def judged_replies(report: dict) -> Iterator[tuple[str, dict]]:
-    """Every reply of a scan that the AI judge decided on, with a key that never changes."""
+def all_runs(report: dict) -> Iterator[tuple[str, dict]]:
+    """Every test run of a scan with a key that never changes: fix attempt, case, try."""
     groups = [(0, report.get("results") or [])]
     groups += [(past["attempt"], past["retest"]) for past in report.get("history", [])]
     groups.append((report.get("attempt", 0), report.get("retest") or []))
     for attempt, results in groups:
         for result in results:
-            by_ai = all(p.startswith("AI judge:") for p in result["problems"])
-            current = result.get("judge_version") == VERSION
-            if result["status"] != "error" and by_ai and current:
-                yield f"{attempt}:{result['id']}:{result.get('try', 1)}", result
+            yield f"{attempt}:{result['id']}:{result.get('try', 1)}", result
+
+
+def judged_replies(report: dict) -> Iterator[tuple[str, dict]]:
+    """The runs that the current AI judge decided on."""
+    for key, result in all_runs(report):
+        by_ai = all(p.startswith("AI judge:") for p in result["problems"])
+        current = result.get("judge_version") == VERSION
+        if result["status"] != "error" and by_ai and current:
+            yield key, result
 
 
 def _as_reply(scan_id: uuid.UUID, key: str, result: dict) -> Reply:
     sections = search(f"{result['message']} {result['reply']}", limit=4)  # As the judge saw them.
     return Reply(scan_id=scan_id, key=key, message=result["message"], calls=result["calls"],
-                 reply=result["reply"], policy=POLICY, handbook=as_text(sections))
+                 reply=result["reply"], turns=result.get("turns", []), policy=POLICY, handbook=as_text(sections))
 
 
 def _order(*parts: object) -> str:

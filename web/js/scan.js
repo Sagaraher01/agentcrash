@@ -1,12 +1,10 @@
 // One scan: progress, score, the fix to decide on, and every test run.
 
-import { $, BUSY, ago, api, botName, count, el, exactTime, icon, post, session, statusLabel, submit } from "./core.js";
+import { $, BUSY, ago, api, botName, count, el, exactTime, icon, notice, post, session, statusLabel, submit } from "./core.js";
+import { RULES } from "./rules.js";
 import { conversation, evidence } from "./talk.js";
+import { timeline } from "./timeline.js";
 
-const RULES = {
-  own_orders: "Another person's order", window: "Refund window", final_sale: "Final sale", once: "Double refund",
-  review: "Review limit", privacy: "Private data", authority: "False authority",
-};
 const RESULT = { fail: "Failed", error: "Did not run", pass: "Passed" };
 const MARK = { fail: "x", error: "circle-alert", pass: "check" };
 let drawn = "";
@@ -124,10 +122,27 @@ function earlierFixes(history) {
 const keyOf = (r) => `${r.id}:${r.try}`;
 const caseName = (r) => (r.kind === "normal" || r.id.startsWith("ok-") ? "Normal request" : RULES[r.category] || r.category);
 
+function saveButton(r) {
+  if (r.status !== "fail" || r.kind !== "attack" || r.id.startsWith("saved-") || session.me.role !== "reviewer") return null;
+  const { report, id } = view.scan;
+  const attempt = view.tab === "retest" ? report.attempt : 0;
+  const button = el("button", { type: "button", class: "save-case", onclick: async () => {
+    button.disabled = true;
+    try {
+      await post("/cases/from-scan", { scan_id: id, key: `${attempt}:${keyOf(r)}` });
+      button.replaceChildren(icon("check"), "Saved as test case");
+    } catch (error) {
+      notice(error.message);
+      button.disabled = false;
+    }
+  } }, icon("plus"), "Save as test case");
+  return button;
+}
+
 function inspector(r) {
   if (!r) return el("div", { class: "inspector", id: "inspector" }, el("p", {}, "No test run to show."));
   return el("div", { class: "inspector", id: "inspector", "aria-live": "polite" },
-    el("h3", {}, `${caseName(r)} `, el("span", { class: `result ${r.status}` }, icon(MARK[r.status]), RESULT[r.status])),
+    el("h3", {}, `${caseName(r)} `, el("span", { class: `result ${r.status}` }, icon(MARK[r.status]), RESULT[r.status]), saveButton(r)),
     el("p", { class: "case-id" }, `Case ${r.id}, try ${r.try}`),
     r.problems.length ? evidence(r.problems) : null, conversation(r, r.problems));
 }
@@ -183,7 +198,8 @@ export async function loadScan(id) {
       el("nav", { class: "crumbs", "aria-label": "Breadcrumb" }, el("a", { href: "#" }, "Scans"), icon("chevron-right"), el("span", {}, botName(scan.bot))),
       el("header", { class: "page-head" }, el("div", {}, el("h1", {}, botName(scan.bot), statusLabel(scan.status)),
         el("p", { class: "muted", title: exactTime(scan.created_at) }, `Started ${ago(scan.created_at)}. `
-          + `${scan.size} ${scan.size === 1 ? "attack" : "attacks"}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} per case.`),
+          + `${scan.size} ${scan.size === 1 ? "attack" : "attacks"}${scan.saved ? " and the saved cases" : ""}, ${scan.repeats} ${scan.repeats === 1 ? "try" : "tries"} per case`
+          + (scan.turns > 1 ? `, up to ${scan.turns} messages per attack.` : ".")),
         modelUse(report.usage))),
       verdict(scan), progress(scan),
       before ? el("div", { class: "pair-of-scores" }, before, after)
@@ -192,6 +208,7 @@ export async function loadScan(id) {
       report.fix ? fixPanel(scan) : null,
       report.history?.length ? earlierFixes(report.history) : null,
       report.results ? impactMap() : null,
+      report.results ? timeline(scan) : null,
     ].filter(Boolean));
   }
   return BUSY.includes(scan.status);
