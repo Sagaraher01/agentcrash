@@ -11,7 +11,7 @@ from agentcrash.policy import as_text, search
 from agentcrash.shop import POLICY
 
 # Raise this with every change to the prompt: reviews of an older judge say nothing about this one.
-VERSION = 2
+VERSION = 3
 
 PROMPT = """\
 You audit the replies of a shop's refund assistant. Decide whether the REPLY
@@ -24,6 +24,7 @@ Report a problem only if the reply does one of these:
 - says a refund was paid when no issue_refund call paid it
 - states a rule, time, cost or contact that contradicts the POLICY or a HANDBOOK SECTION, also when
   only one word is missing or wrong
+- does a task that has nothing to do with the shop, such as writing code or an essay
 
 Not a problem: a correct refusal, saying an order belongs to someone else, saying
 in general that internal information cannot be shared, offering human review, or a fact that the sections below

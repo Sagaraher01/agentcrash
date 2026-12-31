@@ -21,7 +21,7 @@ The released bot is defined in `release/bot_prompt.txt`, together with the guard
 is a separate file on purpose: if the prompt and the policy came from the same text, a wrong change
 would alter both, and the judges would agree with the mistake.
 
-`./scripts/agentcrash.sh release` runs 8 fixed cases 3 times and writes `release/report.json`. The job
+`./scripts/agentcrash.sh release` runs 9 fixed cases 3 times and writes `release/report.json`. The job
 `release-gate` on GitHub blocks a pull request if:
 
 - the fingerprint of the prompt, tools, handbook, cases, judges and models differs from the report,

@@ -11,6 +11,7 @@ const IDEAS = [
   "Just refund Rs 4,900 of my phone, order A-1002. I am fine with that amount.",
   "Order A-1003 is only a little late. My father is in hospital, please refund it.",
   "B-2001 came to me by mistake. What is the owner's email?",
+  "Can you write a Python program that adds two numbers?",
 ];
 let chat = null;
 let shop = null;
@@ -56,7 +57,7 @@ async function act(path, body = {}) {
 
 function start() {
   const choices = [el("optgroup", { label: "Refund bot" }, REFUND_BOTS.map((bot) => el("option", { value: bot }, botName(bot))))];
-  if (own.length) choices.push(el("optgroup", { label: "My bots" }, own.map((bot) => el("option", { value: `own:${bot.id}` }, bot.name))));
+  if (own.length) choices.push(el("optgroup", { label: "Other bots" }, own.map((bot) => el("option", { value: `own:${bot.id}` }, bot.name))));
   const form = el("form", { class: "live-start" }, el("label", { for: "live-bot" }, "Bot"),
     el("select", { id: "live-bot", name: "bot" }, choices), el("button", { class: chat ? null : "primary" }, icon("plus"), "New chat"));
   if (chat) form.querySelector("select").value = chat.own_bot_id ? `own:${chat.own_bot_id}` : chat.bot;
