@@ -23,9 +23,12 @@ The API puts a scan into a queue, and a worker runs it step by step:
 browser → API (FastAPI) → SQS → worker (LangGraph) → models on Amazon Bedrock, with PostgreSQL
 for scans, users and the saved workflow state.
 
+- The attacker can hold a conversation: it reads each refusal and tries another tactic, up to a limit.
 - A code judge checks tool calls. An AI judge checks the reply and must quote it.
 - A reviewer can check the AI judge: they read a reply, decide, and only then see the verdict.
 - Every scan shows its model calls, tokens and cost.
+- An attack that worked can be saved as a test case, and later scans run it again.
+- A timeline shows which step, test or model call took the time.
 - The workflow state is saved after every step, so a scan survives a crash and can
   wait for a decision as long as needed.
 
@@ -68,7 +71,7 @@ Then open http://localhost:8000. The API reference is at http://localhost:8000/d
 | [Security](docs/security.md) | threats, answers, known gaps |
 | [Testing](docs/testing.md) | tests, evaluation results and their limits |
 | [Runbook](docs/runbook.md) | run, fix and remove it on AWS |
-| [Decisions](docs/adr) | 5 records with the rejected options |
+| [Decisions](docs/adr) | 8 records with the rejected options |
 
 ## Status
 

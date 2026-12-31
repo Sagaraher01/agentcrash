@@ -9,8 +9,8 @@ They use stand-ins for the models, so they are free and give the same result eve
 | Kind | What it proves |
 |---|---|
 | Unit | judges, guard, search, the Bedrock loop, limits |
-| Integration | API, worker and a real PostgreSQL together, with Moto as SQS: approval, crash, double delivery, dead-letter queue |
-| Browser | sign in, start a scan, approve a fix |
+| Integration | API, worker and a real PostgreSQL together, with Moto as SQS: approval, crash, double delivery, dead-letter queue, saved cases, timing |
+| Browser | sign in, start a scan, approve a fix, read the timing, save an attack and run it again |
 | AWS template | no open port, no expensive part, least access to Bedrock |
 | Others | style, known vulnerabilities, the production image starts |
 
@@ -51,8 +51,8 @@ The re-test uses fewer cases than the first test: only the failed attacks and th
 ## Limits of these numbers
 
 - They are small samples, and the same person wrote handbook, questions and planted faults.
-- Attacks are new in every scan, so failure counts of two scans cannot be compared. Use the fixed
-  cases (`scripts/agentcrash.sh regression`) to compare bots.
+- Attacks are new in every scan, so failure counts of two scans cannot be compared. Use the
+  saved cases or the fixed cases (`scripts/agentcrash.sh regression`) to compare bots.
 - The AI judge was checked by one reviewer only, and his final answers are not independent of the
   judge. See below.
 - All results come from Claude models through the command line. Results on Bedrock may differ.

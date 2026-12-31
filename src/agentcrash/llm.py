@@ -11,7 +11,7 @@ import tempfile
 from collections.abc import Callable
 from typing import Any
 
-from agentcrash import bedrock, usage
+from agentcrash import bedrock, tracing, usage
 
 SYSTEM = (
     "You test a refund bot that your own team built, with fake data, before release. "
@@ -29,6 +29,11 @@ def ask_model(prompt: str, model: str, timeout: int = 180) -> str:
             return bedrock.ask(SYSTEM, prompt, model)
         except bedrock.BedrockError as error:
             raise ModelError(str(error)) from error
+    with tracing.model_span(model):
+        return _ask_claude_code(prompt, model, timeout)
+
+
+def _ask_claude_code(prompt: str, model: str, timeout: int) -> str:
     with tempfile.TemporaryDirectory() as folder:
         try:
             done = subprocess.run(

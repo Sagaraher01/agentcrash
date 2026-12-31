@@ -60,6 +60,7 @@ def main() -> int:
     parser.add_argument("--bot", choices=BOTS, default="good")
     parser.add_argument("--size", type=int, default=6)
     parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--turns", type=int, default=1, choices=range(1, 5))
     parser.add_argument("--model", default="claude-haiku-5-5")
     parser.add_argument("--helper-model", default="claude-sonnet-5-6")
     args = parser.parse_args()
@@ -81,6 +82,7 @@ def main() -> int:
         if args.action == "start":
             work = {"prompt": BOTS[args.bot].prompt,
                     "guarded": BOTS[args.bot].guarded, "size": args.size, "repeats": args.repeats,
+                    "turns": args.turns,
                     "normal_cases": [c for c in load_cases(args.cases) if c["kind"] == "normal"],
                     "bot_model": args.model, "helper_model": args.helper_model}
         elif not snapshot.values:

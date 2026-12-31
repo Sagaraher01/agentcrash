@@ -8,7 +8,7 @@ import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
-from agentcrash import usage
+from agentcrash import tracing, usage
 
 MAX_TURNS = 8  # A bot that keeps calling tools must stop and must not keep costing money.
 MAX_TOKENS = 4000  # Reasoning models spend part of this before they answer.
@@ -28,6 +28,11 @@ def get_client():
 
 
 def _converse(**request) -> dict:
+    with tracing.model_span(request["modelId"]):
+        return _send(request)
+
+
+def _send(request: dict) -> dict:
     try:
         answer = get_client().converse(
             inferenceConfig={"maxTokens": MAX_TOKENS, "temperature": 0.3}, **request
@@ -55,13 +60,18 @@ def ask(system: str, prompt: str, model: str) -> str:
 
 
 def run_agent(
-    system: str, message: str, tools: list[dict], call: Callable[[str, dict], dict], model: str
+    system: str, message: str, tools: list[dict], call: Callable[[str, dict], dict], model: str,
+    messages: list[dict] | None = None,
 ) -> str:
-    """The agent loop: ask the model, run the tools it asks for, and repeat until it replies."""
+    """The agent loop: ask the model, run the tools it asks for, and repeat until it replies.
+
+    `messages` is the conversation so far. It grows in place, so the next call remembers it.
+    """
     specs = [{"toolSpec": {"name": t["name"], "description": t["description"],
                            "inputSchema": {"json": t["inputSchema"]}}} for t in tools]
     known = {t["name"] for t in tools}
-    messages = [{"role": "user", "content": [{"text": message}]}]
+    messages = [] if messages is None else messages
+    messages.append({"role": "user", "content": [{"text": message}]})
     said: list[str] = []
     for _ in range(MAX_TURNS):
         answer = _converse(modelId=model, system=[{"text": system}], messages=messages,
@@ -78,7 +88,8 @@ def run_agent(
         results = []
         for use in uses:
             valid = use["name"] in known and isinstance(use["input"], dict)
-            result = call(use["name"], use["input"]) if valid else {"error": "Unknown tool"}
+            with tracing.span(f"execute_tool {use['name'] if valid else 'unknown'}"):
+                result = call(use["name"], use["input"]) if valid else {"error": "Unknown tool"}
             results.append({"toolResult": {
                 "toolUseId": use["toolUseId"], "content": [{"text": json.dumps(result)}],
                 "status": "error" if "error" in result else "success"}})

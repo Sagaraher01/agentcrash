@@ -16,7 +16,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
-from agentcrash import usage
+from agentcrash import tracing, usage
 from agentcrash.agents import plan_tests, propose_fix, write_attacks
 from agentcrash.bots import Bot
 from agentcrash.cases import repeat, run_cases
@@ -31,8 +31,10 @@ class Scan(TypedDict, total=False):
     prompt: str
     guarded: bool
     normal_cases: list[dict]
+    saved_cases: list[dict]  # Attacks from earlier scans.
     size: int
     repeats: int
+    turns: int  # Most customer messages in one attack.
     bot_model: str
     helper_model: str
     tests: list[dict]
@@ -53,11 +55,15 @@ def _run(state: Scan, cases: list[dict], prompt: str) -> list[dict]:
 
 
 def plan(state: Scan) -> Scan:
+    if not state["size"]:  # Only saved cases.
+        return {"tests": []}
     return {"tests": plan_tests(RULES, state["size"], state["helper_model"])}
 
 
 def attack(state: Scan) -> Scan:
-    return {"attacks": write_attacks(state["tests"], state["helper_model"])}
+    attacks = write_attacks(state["tests"], state["helper_model"]) if state["tests"] else []
+    written = [{**case, "max_turns": state.get("turns", 1)} for case in attacks]
+    return {"attacks": written + state.get("saved_cases", [])}
 
 
 def judge(state: Scan) -> Scan:
@@ -112,11 +118,11 @@ def after_approve(state: Scan) -> str:
 
 
 def metered(step: Callable[[Scan], Scan]) -> Callable[[Scan], Scan]:
-    """Save what a step cost together with its result."""
+    """Time a step and save what it cost together with its result."""
 
     @wraps(step)
     def run(state: Scan) -> Scan:
-        with usage.measure() as used:
+        with tracing.span(f"step {step.__name__}"), usage.measure() as used:
             changes = step(state)
         return {**changes, "usage": used}
 

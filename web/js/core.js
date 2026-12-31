@@ -45,7 +45,7 @@ export async function api(path, options = {}) {
   } catch {
     throw new Error("The server cannot be reached. Check that it is running.");
   }
-  const body = await answer.json().catch(() => ({}));
+  const body = answer.status === 204 ? null : await answer.json().catch(() => ({}));
   if (answer.status === 401 && session.token) session.onSignOut();
   if (!answer.ok) {
     throw new Error(typeof body.detail === "string" ? body.detail : "Check the values and try again.");

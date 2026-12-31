@@ -17,6 +17,7 @@ a failure into a pass.
 | A stolen token | Valid for 60 minutes. The role is read from the database on every request |
 | Script injection through a reply shown on the page | Text is added as text, never as HTML, and the content policy allows only our own scripts |
 | A caller fakes their address | On AWS the gateway overwrites the address header, and only the gateway can reach the API |
+| Customer text spreads into timing data | Spans hold names, models, times and token counts, never messages |
 | Leaked secrets | AWS makes them in Secrets Manager; locally `.env` is ignored by Git |
 | A broken-in worker | It may call two models, read one queue and use the database, nothing else in AWS |
 | Runaway cost | Limits on scans, attacks, tries, turns and tokens; request limit at the gateway |
