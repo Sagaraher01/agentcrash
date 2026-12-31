@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
     true,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -184,6 +185,34 @@ class SavedCase(Base):
     scan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("scans.id"))
     created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     active: Mapped[bool] = mapped_column(server_default=true())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LiveChat(Base):
+    """A person tests a bot by hand. `state` is idle, waiting, running or ended."""
+
+    __tablename__ = "live_chats"
+    __table_args__ = (
+        Index("ix_live_chats_user_id", "user_id", "created_at"),
+        Index("ix_live_chats_waiting", "job_at", postgresql_where=text("state = 'waiting'")),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    bot: Mapped[str] = mapped_column(String(50))
+    own_bot_id: Mapped[int | None] = mapped_column(ForeignKey("own_bots.id"))
+    state: Mapped[str] = mapped_column(String(10), server_default="idle")
+    job: Mapped[str | None] = mapped_column(String(10))
+    job_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pending: Mapped[str | None] = mapped_column(Text)
+    worker: Mapped[str | None] = mapped_column(String(36))
+    turns: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    problems: Mapped[list] = mapped_column(JSONB, server_default="[]")
+    verdict: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    usage: Mapped[dict] = mapped_column(JSONB, server_default="{}")
+    error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

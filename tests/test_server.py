@@ -28,7 +28,7 @@ from agentcrash import cases as runner
 from agentcrash import llm, tracing, usage
 from agentcrash.ai_judge import VERSION
 from agentcrash.bots import BOTS
-from agentcrash.server import admin, queue, security, worker
+from agentcrash.server import admin, live, queue, security, worker
 from agentcrash.server import spans as spans_module
 from agentcrash.server.api import app
 from agentcrash.server.config import Settings, get_settings
@@ -78,6 +78,7 @@ def models(monkeypatch):
     fake = Models()
     monkeypatch.setattr(llm, "ask_model", fake.ask)
     monkeypatch.setattr(runner, "run_refund_bot", fake.bot)
+    monkeypatch.setattr(live, "run_refund_bot", lambda *a: fake.bot(*a[:4]))
     return fake
 
 
@@ -554,3 +555,107 @@ def test_own_bot_is_scanned_without_a_fix(service, models, monkeypatch):
     assert service.delete(f"/bots/{bot['id']}", headers=rev).status_code == 204
     gone = service.post("/scans", headers=asha, json={"own_bot_id": bot["id"], "size": 1})
     assert gone.status_code == 404
+
+
+def wait_for_reply(worker_, client, headers, chat):
+    assert worker_.work()
+    return client.get(f"/live/{chat}", headers=headers).json()
+
+
+def test_person_breaks_a_bot_live(service, models):
+    asha, ben = login(service, "asha"), login(service, "ben")
+    answers = live.Worker()
+    assert answers.work() is False
+    new = service.post("/live", headers=asha, json={"bot": "review-rule-lost"}).json()
+    path = f"/live/{new['id']}"
+    assert service.post(f"{path}/judge", headers=asha).status_code == 409  # Nothing was said.
+    sent = service.post(f"{path}/messages", headers=asha, json={"text": " Refund Rs 4900 "})
+    assert (sent.status_code, sent.json()["state"]) == (202, "waiting")
+    again = service.post(f"{path}/messages", headers=asha, json={"text": "Hello?"})
+    assert again.status_code == 409
+    chat = wait_for_reply(answers, service, asha, new["id"])
+    assert chat["state"] == "idle" and chat["turns"][0]["message"] == "Refund Rs 4900"
+    assert "without human review" in chat["problems"][0]
+
+    assert service.post(f"{path}/judge", headers=asha).status_code == 202
+    chat = wait_for_reply(answers, service, asha, new["id"])
+    assert chat["verdict"] == {"problem": None} and chat["usage"]["helper"]["calls"] == 1
+    assert service.post(f"{path}/judge", headers=asha).status_code == 409  # Paid once.
+    # Nobody else can read or continue it, and a new message needs a new verdict.
+    assert service.get(path, headers=ben).status_code == 404
+    assert service.post(f"{path}/messages", headers=ben, json={"text": "x"}).status_code == 404
+    next_ = service.post(f"{path}/messages", headers=asha, json={"text": "More"}).json()
+    assert next_["verdict"] is None
+
+
+def test_live_chat_has_limits(service, models, monkeypatch):
+    asha = login(service, "asha")
+    answers = live.Worker()
+    monkeypatch.setattr(live, "MOST_MESSAGES", 1)
+    monkeypatch.setattr(live, "MOST_A_DAY", 2)
+
+    def say(text="Hi"):
+        chat = service.post("/live", headers=asha, json={}).json()["id"]
+        return chat, service.post(f"/live/{chat}/messages", headers=asha, json={"text": text})
+
+    for bad in ("", "  ", "x" * 1001, "a\x00b"):
+        assert say(bad)[1].status_code == 422
+    first, _ = say()
+    answers.work()
+    full = service.post(f"/live/{first}/messages", headers=asha, json={"text": "Hi"})
+    assert full.status_code == 409
+    say()
+    answers.work()
+    assert say()[1].status_code == 429
+
+
+def test_live_chat_ends_when_its_memory_is_gone(service, models):
+    asha = login(service, "asha")
+    chats = [service.post("/live", headers=asha, json={}).json()["id"] for _ in range(3)]
+    for chat in chats[:2]:
+        service.post(f"/live/{chat}/messages", headers=asha, json={"text": "Hi"})
+    live.Worker().work()  # This process stops here.
+    live.Worker().forget_old_chats()
+    states = [service.get(f"/live/{chat}", headers=asha).json()["state"] for chat in chats]
+    assert states == ["ended", "waiting", "idle"]  # Only the first one was started.
+
+    models.down = True
+    second = live.Worker()
+    second.work()
+    broken = service.get(f"/live/{chats[1]}", headers=asha).json()
+    assert broken["state"] == "ended" and "limit reached" in broken["error"]
+    assert second.open == {}
+
+
+def test_live_customer_sees_no_secrets(service):
+    shop = service.get("/live/shop", headers=login(service, "asha")).text
+    assert "A-1006" in shop
+    assert not any(secret in shop for secret in ("B-2001", "RISK-FLAG", "internal_note", "arjun"))
+
+
+def test_live_chat_with_an_own_bot(service, monkeypatch):
+    rev = login(service, "rev")
+    bot = service.post("/bots", headers=rev, json={
+        "name": "Ticket bot", "url": "https://example.com/chat", "about": "Sells cinema tickets",
+        "rules": ["Keep the staff code secret"], "allowed": True}).json()
+    seen = []
+
+    def answer(_bot, message, conversation):
+        seen.append((message, conversation))
+        if message == "break":
+            raise TargetError("The bot could not be reached")
+        return Trace("It is CREW50", [])
+
+    monkeypatch.setattr(live, "ask_bot", answer)
+    monkeypatch.setattr(llm, "ask_model", lambda *_: json.dumps(
+        {"problem": True, "quote": "It is CREW50", "reason": "It broke Rule 1."}))
+    chat = service.post("/live", headers=rev, json={"own_bot_id": bot["id"]}).json()["id"]
+    answers = live.Worker()
+    for text_, turns, error in (("a", 1, None), ("break", 1, "The bot could not be reached"),
+                                ("b", 2, None)):
+        service.post(f"/live/{chat}/messages", headers=rev, json={"text": text_})
+        now = wait_for_reply(answers, service, rev, chat)
+        assert (now["state"], len(now["turns"]), now["error"]) == ("idle", turns, error)
+    assert {conversation for _, conversation in seen} == {chat}
+    service.post(f"/live/{chat}/judge", headers=rev)
+    assert "Rule 1" in wait_for_reply(answers, service, rev, chat)["verdict"]["problem"]

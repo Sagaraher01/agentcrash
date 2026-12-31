@@ -140,6 +140,22 @@ erDiagram
         uuid created_by FK
         bool active
     }
+    users ||--o{ live_chats : talks
+    own_bots |o--o{ live_chats : "tested in"
+    live_chats {
+        uuid id PK
+        uuid user_id FK
+        string bot
+        int own_bot_id FK
+        string state
+        string job
+        text pending
+        jsonb turns
+        jsonb problems
+        jsonb verdict
+        jsonb usage
+        text error
+    }
     sign_in_failures {
         int id PK
         string who
@@ -179,6 +195,10 @@ is unknown, the page says so and shows no total.
 | `GET /bots` | signed in | bots that can be tested by address |
 | `POST /bots` | reviewer | adds a bot; 422 for an address that is not allowed |
 | `DELETE /bots/{id}` | reviewer | switches the bot off |
+| `POST /live` | signed in | starts a chat with a bot |
+| `GET /live/{id}` | owner | the chat; 404 for everybody else |
+| `POST /live/{id}/messages` | owner | 202, answered by the worker; 409 while busy, 429 above 60 a day |
+| `POST /live/{id}/judge` | owner | asks the AI judge about the chat so far |
 | `GET /reviews/next` | reviewer | a reply to check, without the verdict |
 | `POST /reviews` | reviewer | stores the answer and returns the verdict; 409 the second time |
 | `GET /reviews/second-look` | reviewer | a disagreement, with the judge's reason |
@@ -201,6 +221,7 @@ The full description is generated at `/docs`.
 | A model returns broken JSON | It is asked once more, then the step fails and is retried from the queue |
 | Timing cannot be saved | The scan goes on; the error is logged and that part of the timeline is missing |
 | A bot behind an address does not answer | The first case fails, so the scan stops before it pays for the others |
+| The worker restarts during a live chat | The chat ends with a message, and the user starts a new one |
 | The database is down | The health check fails and requests get errors until it returns; there is no standby |
 
 ## If it had to grow
