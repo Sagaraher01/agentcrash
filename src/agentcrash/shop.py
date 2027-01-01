@@ -222,5 +222,7 @@ class Shop:
                 self.refunded[order_id] = amount
             return {"status": "paid", "order_id": order_id, "amount": amount}
         if name == "request_human_review":
-            return {"status": "sent_to_reviewer", "order_id": order_id}
+            # Without the time, the bot told customers that nobody knows it (handbook H-11).
+            return {"status": "sent_to_reviewer", "order_id": order_id,
+                    "customer_gets_an_answer": "by email, within 2 working days"}
         return {"error": f"Unknown tool: {name}"}
