@@ -20,7 +20,7 @@ tools() {
   export UV_CACHE_DIR=/tmp/uv-cache UV_PYTHON_INSTALL_DIR=/tmp/uv-python
   /tmp/agentcrash-uv/bin/uv venv -q --clear --python 3.12 "$VENV"
   /tmp/agentcrash-uv/bin/uv pip install -q --python "$VENV/bin/python" \
-    -r infra/requirements.txt "$(grep '^boto3==' requirements.txt)"
+    -r infra/requirements.txt -r requirements.txt
   touch "$VENV/ready"
 }
 
