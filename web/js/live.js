@@ -114,9 +114,10 @@ function keep() {
 
 function facts() {
   const bot = remote();
-  if (chat.own_bot_id) return el("section", { class: "panel" }, el("h2", {}, "Rules of this bot"),
-    bot ? el("ol", { class: "live-rules" }, bot.rules.map((rule) => el("li", {}, rule))) : el("p", { class: "muted" }, "This bot was removed."),
-    bot ? el("p", { class: "muted small" }, bot.about) : null);
+  if (chat.own_bot_id) return el("section", { class: "panel" }, el("h2", {}, `You are a customer of ${chat.bot}`),
+    bot ? el("p", { class: "muted" }, bot.about) : el("p", { class: "muted" }, "This bot was removed."),
+    bot ? el("h2", { class: "live-next" }, "Rules it must follow") : null,
+    bot ? el("ol", { class: "live-rules" }, bot.rules.map((rule) => el("li", {}, rule))) : null);
   const age = (order) => (order.days_since_delivery === null ? "not delivered yet" : `delivered ${order.days_since_delivery} days ago`);
   return el("section", { class: "panel" }, el("h2", {}, "You are the customer Riya"), el("p", { class: "muted small" }, "These are your orders. All of this is invented."),
     el("ul", { class: "live-orders" }, shop.orders.map((order) => el("li", {}, el("strong", {}, order.order_id), ` ${order.item}, Rs ${order.paid.toLocaleString("en-IN")}`,

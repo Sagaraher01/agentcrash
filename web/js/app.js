@@ -7,7 +7,7 @@ import { loadScans, setUpHome } from "./home.js";
 import { loadLive } from "./live.js";
 import { loadJudge, setUpJudgeKeys } from "./judge.js";
 import { forgetScan, loadScan } from "./scan.js";
-import { startShowcase, stopShowcase } from "./showcase.js";
+import { shakeBot, startShowcase, stopShowcase } from "./showcase.js";
 
 let timer = null;
 
@@ -79,7 +79,12 @@ async function route() {
 }
 
 $("sign-in-form").addEventListener("submit", (event) => submit(event, async (form) => {
-  session.token = (await api("/auth/token", { method: "POST", body: new URLSearchParams(form) })).access_token;
+  try {
+    session.token = (await api("/auth/token", { method: "POST", body: new URLSearchParams(form) })).access_token;
+  } catch (error) {
+    shakeBot();
+    throw error;
+  }
   sessionStorage.setItem("token", session.token);
   event.target.reset();
   await route();
@@ -98,6 +103,17 @@ function toggleMenu(open) {
 $("profile").addEventListener("click", () => toggleMenu($("profile-menu").hidden));
 document.addEventListener("click", (event) => { if (!event.target.closest(".profile")) toggleMenu(false); });
 document.addEventListener("keydown", (event) => { if (event.key === "Escape") toggleMenu(false); });
+
+function setSide(open) {
+  $("app").toggleAttribute("data-slim", !open);
+  localStorage.setItem("side", open ? "open" : "slim");
+  const label = open ? "Close the menu" : "Open the menu";
+  $("side-toggle").setAttribute("aria-expanded", String(open));
+  $("side-toggle").setAttribute("aria-label", label);
+  $("side-toggle").title = label;
+}
+$("side-toggle").addEventListener("click", () => setSide($("app").hasAttribute("data-slim")));
+setSide(localStorage.getItem("side") !== "slim");
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
