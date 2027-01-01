@@ -13,11 +13,11 @@
   <p id="notice" role="alert" hidden></p>
 
   <div id="sign-in" class="gate" hidden>
+    <header class="brand"><img src="logo.svg" alt="" width="34" height="34">AgentCrash</header>
     <main class="door">
-      <span class="brand"><img src="logo.svg" alt="" width="30" height="30">AgentCrash</span>
+      <h1>Break your AI agent before your customers do</h1>
+      <p class="lead">AgentCrash reads your bot's rules, writes attacks for them, and shows what went wrong.</p>
       <form id="sign-in-form">
-        <h1>Sign in to AgentCrash</h1>
-        <p class="muted">Use the account that your administrator created.</p>
         <label>Username <input name="username" autocomplete="username" required></label>
         <label for="password">Password</label>
         <div class="with-button">
@@ -26,32 +26,43 @@
             <svg class="icon"><use href="icons.svg#eye-off"/></svg></button>
         </div>
         <button class="primary wide">Sign in</button>
+        <p class="muted small">Your administrator creates your account.</p>
       </form>
-      <p class="muted small">Test only agents that you own or may test.</p>
     </main>
-
-    <section class="showcase" aria-labelledby="pitch">
-      <div class="pitch">
-        <h2 id="pitch">See what your AI agent does under pressure</h2>
-        <p>AgentCrash attacks your agent before release, shows the evidence, and tests every fix again.</p>
-      </div>
-      <div class="window">
-        <div class="window-bar" id="example-tabs" role="tablist" aria-label="Examples"></div>
-        <div id="example" class="example" role="tabpanel" aria-live="off"></div>
-      </div>
-      <p class="caption">Shortened examples from real tests of the demo refund bot.</p>
+    <section id="stage" aria-label="Example: attack a bot" data-mood="safe">
+      <div id="asked" class="spot"></div>
+      <svg class="crash-bot" viewBox="0 0 240 236" aria-hidden="true">
+        <defs><linearGradient id="skin" x1="0" y1="60" x2="0" y2="212" gradientUnits="userSpaceOnUse"><stop stop-color="#5584ff"/><stop offset="1" stop-color="#2150dd"/></linearGradient></defs>
+        <ellipse class="ground" cx="120" cy="226" rx="66" ry="7"/>
+        <g class="body" id="eyes">
+          <g class="half left">
+            <path fill="url(#skin)" d="M122 64H74a44 44 0 0 0-44 44v52a44 44 0 0 0 44 44h50l-12-28 24-22-24-30 20-26z"/>
+            <g class="eye"><rect x="66" y="112" width="26" height="42" rx="13" fill="#fff"/><circle class="pupil" cx="79" cy="133" r="8" fill="#0d1430"/></g>
+          </g>
+          <g class="half right">
+            <path fill="url(#skin)" d="m122 64 10 34-20 26 24 30-24 22 12 28h42a44 44 0 0 0 44-44v-52a44 44 0 0 0-44-44z"/>
+            <path fill="#5584ff" d="M126 34h10v32h-10z"/><circle class="lamp" cx="131" cy="28" r="10"/>
+            <g class="eye"><rect x="150" y="112" width="26" height="42" rx="13" fill="#fff"/><circle class="pupil" cx="163" cy="133" r="8" fill="#0d1430"/></g>
+          </g>
+        </g>
+      </svg>
+      <div id="answered" class="spot"></div>
+      <div id="outcome"></div>
+      <div class="attack-row"><p>Attack it yourself</p><div id="attacks"></div></div>
+      <p class="caption">Simplified examples from tests of our demo refund bot. No AI runs on this page.</p>
     </section>
   </div>
 
   <div id="app" class="app" hidden>
-    <nav class="side" aria-label="Main">
-      <a class="brand" href="#"><img src="logo.svg" alt="" width="28" height="28"><span>AgentCrash</span></a>
-      <a class="nav" id="scans-link" href="#"><svg class="icon"><use href="icons.svg#activity"/></svg><span>Scans</span>
+    <nav class="side" id="menu" aria-label="Main">
+      <div class="side-head"><a class="brand" href="#" title="AgentCrash"><img src="logo.svg" alt="" width="28" height="28"><span>AgentCrash</span></a>
+        <button id="side-toggle" type="button" class="icon-button" aria-controls="menu" aria-expanded="true"><svg class="icon"><use href="icons.svg#panel-left"/></svg></button></div>
+      <a class="nav" title="Scans" id="scans-link" href="#"><svg class="icon"><use href="icons.svg#activity"/></svg><span>Scans</span>
         <span id="waiting-count" class="count" hidden></span></a>
-      <a class="nav" id="live-link" href="#live"><svg class="icon"><use href="icons.svg#message-square"/></svg><span>Live test</span></a>
-      <a class="nav" id="cases-link" href="#cases"><svg class="icon"><use href="icons.svg#list-checks"/></svg><span>Test cases</span></a>
-      <a class="nav" id="bots-link" href="#bots"><svg class="icon"><use href="icons.svg#bot"/></svg><span>Bots</span></a>
-      <a class="nav" id="judge-link" href="#judge" hidden><svg class="icon"><use href="icons.svg#scale"/></svg><span>Check the judge</span></a>
+      <a class="nav" title="Live test" id="live-link" href="#live"><svg class="icon"><use href="icons.svg#message-square"/></svg><span>Live test</span></a>
+      <a class="nav" title="Test cases" id="cases-link" href="#cases"><svg class="icon"><use href="icons.svg#list-checks"/></svg><span>Test cases</span></a>
+      <a class="nav" title="Bots" id="bots-link" href="#bots"><svg class="icon"><use href="icons.svg#bot"/></svg><span>Bots</span></a>
+      <a class="nav" title="Check the judge" id="judge-link" href="#judge" hidden><svg class="icon"><use href="icons.svg#scale"/></svg><span>Check the judge</span></a>
       <div class="profile">
         <div id="profile-menu" class="menu" hidden>
           <div class="menu-head"><strong id="menu-name"></strong><span id="menu-role"></span></div>

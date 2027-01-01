@@ -7,7 +7,7 @@ export const session = { token: sessionStorage.getItem("token"), me: null, onSig
 export function el(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(attributes)) {
-    if (name === "onclick") node.addEventListener("click", value);
+    if (typeof value === "function") node.addEventListener(name.slice(2), value);
     else if (value !== null && value !== undefined && value !== false) {
       node.setAttribute(name, value === true ? "" : value);
     }
@@ -57,6 +57,20 @@ export async function api(path, options = {}) {
 export const post = (path, body) => api(path, {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
 });
+
+// A button in the page head that opens a form, so a list is not hidden below it.
+export function addButton(label, makeForm) {
+  const place = el("div");
+  const button = el("button", { type: "button", class: "primary", onclick: () => {
+    const close = el("button", { type: "button", onclick: () => { place.replaceChildren(); button.hidden = false; button.focus(); } }, "Cancel");
+    const form = makeForm();
+    form.querySelector(".actions").append(close);
+    place.replaceChildren(form);
+    button.hidden = true;
+    form.querySelector("input, select, textarea").focus();
+  } }, icon("plus"), label);
+  return [button, place];
+}
 
 export async function submit(event, action) {
   event.preventDefault();

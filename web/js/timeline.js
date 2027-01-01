@@ -15,7 +15,7 @@ function row(span, children, first, total, depth) {
   bar.style.left = `${(100 * (begin(span) - first)) / total}%`;
   bar.style.width = `${Math.max((100 * span.duration_ms) / total, 0.3)}%`;
   const tokens = (span.attributes["gen_ai.usage.input_tokens"] || 0) + (span.attributes["gen_ai.usage.output_tokens"] || 0);
-  const name = el("span", { class: "span-name" }, NAMES[span.name] || span.name,
+  const name = el("span", { class: "span-name" }, NAMES[span.name] || span.name.replace(/^case (\S+) try/, "Test $1, try"),
     tokens ? el("small", {}, ` ${tokens.toLocaleString()} tokens`) : null);
   name.style.paddingLeft = `${depth}rem`;
   const line = [name, el("span", { class: "span-bar" }, bar), el("span", { class: "span-time" }, seconds(span.duration_ms))];
