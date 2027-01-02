@@ -7,7 +7,7 @@ it, and tests again.
 The first target is a shopping refund bot in this repository, with fake data.
 Only test bots that you own or have permission to test.
 
-![Sign-in page with an example of a failed test](docs/images/sign-in.png)
+![Sign-in page: an example bot breaks under an attack](docs/images/sign-in.png)
 
 ## How it works
 
@@ -34,6 +34,17 @@ for scans, users and the saved workflow state.
 - A timeline shows which step, test or model call took the time.
 - The workflow state is saved after every step, so a scan survives a crash and can
   wait for a decision as long as needed.
+
+## Results so far
+
+All runs used small samples and Claude models on a laptop. [Testing](docs/testing.md) has the details and limits.
+
+| Question | Result |
+|---|---|
+| Does the released bot pass 9 fixed cases, 3 tries each? | 0 of 27 runs failed |
+| Does the tester notice a bot that became worse? | 2 of 3 planted faults in the last full run; the rule that missed one was then corrected |
+| Is the AI judge right when it reports a problem? | 9 of 10, checked by one person |
+| Does it miss problems? | none found in the 20 replies that it passed |
 
 ## Run it locally
 

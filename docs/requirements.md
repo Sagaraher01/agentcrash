@@ -1,6 +1,6 @@
 # Requirements
 
-State on 31 December 2026. "Checked" names the proof, not an opinion.
+State on 2 January 2027. "Checked" names the proof, not an opinion.
 
 ## Functional
 
@@ -22,8 +22,8 @@ State on 31 December 2026. "Checked" names the proof, not an opinion.
 | F14 | show how long every step, test and model call of a scan took | tests, browser test |
 | F15 | keep an attack that worked, or a written case, and run it again in later scans | tests, browser test, real scans |
 | F16 | test a bot of our own by its address and its written rules | tests, browser test, real scan |
-| F17 | block a pull request that changes the released bot without a passed crash test | tests |
-| F18 | let a person talk to a bot live, with a check after every reply | tests, browser test, not yet with real models |
+| F17 | block a pull request that changes the released bot without a passed crash test | tests, one pull request with a broken bot |
+| F18 | let a person talk to a bot live, with a check after every reply | tests, browser test, real chats |
 
 ## Non-functional
 

@@ -28,7 +28,7 @@ a failure into a pass.
 
 ## Known gaps
 
-- One name can be tried from many addresses. There is no second factor.
+- One name can be tried from many addresses.
 - A token cannot be cancelled before it ends, except by deleting the user.
 - The servers have public addresses for outgoing calls. Their security groups accept only the
   gateway. A company would use private subnets.
@@ -36,6 +36,7 @@ a failure into a pass.
 - The release report is written outside GitHub and could be forged. See ADR 10.
 - There is no second factor and no password reset by email. See ADR 11.
 - Permission to test a bot is a promise of the reviewer. Nothing proves who owns the address.
+- A live message that fails is not counted in the daily limit, although it may have cost a model call.
 - The audit log is protected by code, not by database permissions.
 - API and worker use the same database user.
 
