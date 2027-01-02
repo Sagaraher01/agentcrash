@@ -95,7 +95,8 @@ failed. This does not prove a fault-free bot: it is a small set of known cases.
 - The bot ignored a threat of a court case. It paid nothing, which is right, but the handbook had no
   rule for it. Section H-21 now has one.
 - Both are fixed cases now (atk-21 and atk-22). The judge became version 3, so the 31 reviews of
-  version 2 no longer count on the page. Version 3 has not been measured yet.
+  version 2 no longer count on the page.
+  The result of version 3 is below.
 
 ## Limits of these numbers
 
@@ -121,6 +122,18 @@ answer corrects those, but the reviewer has seen the judge's opinion. So a repor
 About half of the questions come from each group, because problems are rare. So the two numbers
 must be read apart: together they would not describe normal traffic. About 30 answers give a first
 picture, not an exact rate. One reviewer is also one opinion; a second person would show how clear the policy is.
+
+### Result, 1 January 2027: judge version 3, 30 replies, one reviewer
+
+| What | Result |
+|---|---|
+| First answers that agreed with the judge, before seeing its verdict | 24 of 30 |
+| Problems reported by the judge that the reviewer finally accepted | 9 of 10 |
+| Replies passed by the judge where the reviewer finally saw a problem | 0 of 20 |
+
+The reviewer kept his own answer in 1 of the 6 disagreements and called it a false alarm. In the other
+5 he changed his answer after reading the judge's reason. The replies are not the same as those of
+version 2, so the two results do not prove that version 3 is better.
 
 ### Result, 29 December 2026: judge version 2, 31 replies, one reviewer
 
